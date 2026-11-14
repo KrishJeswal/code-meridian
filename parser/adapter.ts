@@ -4,23 +4,39 @@
 export interface RepositoryContext {
   root: string;
   files: readonly string[];
+  // Absolute paths, as the walk found them.
+  packageJsonPaths: readonly string[];
 }
+
+export interface FileLabel {
+  role: string;
+  // Loaded by the framework or a tool by convention (a page, a route, a
+  // config file, a test), so an empty import list says nothing about whether
+  // it's used.
+  reachedByFramework: boolean;
+}
+
+export type Labeller = (path: string) => FileLabel | null;
 
 export interface FrameworkAdapter {
   id: string;
-  detect(repo: RepositoryContext): boolean;
-  roleOf(path: string): string | null;
+  // Null when the framework isn't present. Otherwise a labeller bound to this
+  // repository, so per-repo facts (where the app lives) are worked out once.
+  detect(repo: RepositoryContext): Labeller | null;
 }
 
 export const noFrameworkAdapter: FrameworkAdapter = {
   id: "none",
-  detect: () => true,
-  roleOf: () => null,
+  detect: () => () => null,
 };
 
 export function selectAdapter(
   adapters: readonly FrameworkAdapter[],
   repo: RepositoryContext,
-): FrameworkAdapter {
-  return adapters.find((a) => a.detect(repo)) ?? noFrameworkAdapter;
+): { id: string; label: Labeller } {
+  for (const a of adapters) {
+    const label = a.detect(repo);
+    if (label) return { id: a.id, label };
+  }
+  return { id: noFrameworkAdapter.id, label: () => null };
 }

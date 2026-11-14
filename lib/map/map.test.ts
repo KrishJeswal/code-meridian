@@ -5,6 +5,8 @@ import { readParseResult } from "../../parser/read";
 import { fold, foldAt } from "./fold";
 import { shortestUniqueLabels } from "./labels";
 import { layout } from "./layout";
+import { INSIGHT_TEXT, cycles, hubFence, insights } from "./insights";
+import { reach } from "./reach";
 import { stronglyConnected } from "./scc";
 import { fileDetail, folderDetail, repoSummary } from "./summary";
 import { ABOVE, BELOW, WINDOW, buildModel, buildView, clampOffset, focusOf, offsetToShow } from "./view";
@@ -133,7 +135,7 @@ describe("the checked-in fixture", () => {
     const s = repoSummary(r.files);
     assert.ok(s.mostImported.length <= 10);
     assert.equal(s.importedCount, r.files.filter((f) => f.fanIn > 0).length);
-    assert.equal(s.unimportedCount, r.files.filter((f) => f.parsed && f.fanIn === 0).length);
+    assert.equal(s.unimportedCount, r.files.filter((f) => f.parsed && f.fanIn === 0 && !f.reachedByFramework).length);
     for (let i = 1; i < s.mostImported.length; i++) assert.ok(s.mostImported[i - 1].count >= s.mostImported[i].count);
     for (const u of s.unimported) assert.equal(r.files.find((f) => f.path === u.path)?.fanIn, 0);
     assert.equal(s.unclassified, r.files.filter((f) => f.role === null).length);
@@ -148,6 +150,37 @@ describe("the checked-in fixture", () => {
 
   test("layout is deterministic", () => {
     assert.deepEqual([...layout(closed)], [...layout(buildView(model, new Set()))]);
+  });
+
+  test("blast radius and dependency chain agree with the edge list at every level", () => {
+    const hub = [...r.files].filter((f) => f.fanOut > 0).sort((a, b) => b.fanIn - a.fanIn)[0].path;
+    for (const direction of ["dependents", "dependencies"] as const) {
+      const near = (p: string) =>
+        r.edges.filter((e) => (direction === "dependents" ? e.target === p : e.source === p)).map((e) => (direction === "dependents" ? e.source : e.target));
+      const w = reach(r.edges, hub, direction, 2);
+      const first = w.levels[0] ?? [];
+      assert.deepEqual(first, [...new Set(near(hub))].sort());
+      const one = new Set([hub, ...first]);
+      const two = new Set(first.flatMap(near).filter((p) => !one.has(p)));
+      assert.deepEqual(w.levels[1] ?? [], [...two].sort());
+      assert.equal(w.more, reach(r.edges, hub, direction, 3).levels.length > 2);
+    }
+  });
+
+  test("the fixture's insights are facts about its edge list", () => {
+    const i = insights(r.files, r.edges);
+    for (const f of i.unimported) assert.ok(f.fanIn === 0 && !f.reachedByFramework, f.path);
+    assert.ok(!i.unimported.some((f) => f.role === "page" || f.role === "route"));
+    assert.ok(r.files.some((f) => f.role === "page" && f.fanIn === 0), "a page nothing imports exists to be left out");
+    for (const f of i.hubs) assert.ok(f.fanIn > i.hubFence);
+    for (const f of i.long) assert.ok((f.lines ?? 0) > 500);
+    assert.ok(i.cycles.length > 0);
+    const has = (s: string, t: string) => r.edges.some((e) => e.source === s && e.target === t);
+    for (const c of i.cycles) {
+      c.loop.forEach((step, k) => assert.ok(has(step.path, c.loop[(k + 1) % c.loop.length].path), `${step.path} in loop`));
+      for (const step of c.loop) assert.ok(c.members.includes(step.path));
+    }
+    assert.equal(Object.keys(INSIGHT_TEXT).length, 4);
   });
 
   test("selecting a folder activates it and its neighbours only", () => {
@@ -172,6 +205,37 @@ test("strongly connected components group mutual importers only", () => {
   assert.equal(c.get("a"), c.get("b"));
   assert.notEqual(c.get("b"), c.get("c"));
   assert.notEqual(c.get("c"), c.get("d"));
+});
+
+test("a walk stops at its depth and reports whether there's more", () => {
+  const edges = [
+    { source: "a", target: "b" },
+    { source: "b", target: "c" },
+    { source: "c", target: "d" },
+    { source: "d", target: "a" },
+  ];
+  assert.deepEqual(reach(edges, "a", "dependencies", 2), { levels: [["b"], ["c"]], more: true });
+  assert.deepEqual(reach(edges, "a", "dependents", 2), { levels: [["d"], ["c"]], more: true });
+  assert.deepEqual(reach(edges, "a", "dependencies", 9), { levels: [["b"], ["c"], ["d"]], more: false });
+});
+
+test("cycles: the shortest loop through each group, self-imports included, long chains without recursion", () => {
+  const f = (path: string) => ({ path, module: ".", fanIn: 0, fanOut: 0, role: null, reachedByFramework: false, lines: 1, parsed: true, skipReason: null });
+  const e = (source: string, target: string, typeOnly = false) => ({ source, target, typeOnly });
+  const c = cycles(["a", "b", "c", "s", "x"].map(f), [e("a", "b"), e("b", "c", true), e("c", "a"), e("b", "a"), e("s", "s"), e("x", "a")]);
+  assert.deepEqual(c, [
+    { members: ["a", "b", "c"], loop: [{ path: "a", typeOnly: false }, { path: "b", typeOnly: false }] },
+    { members: ["s"], loop: [{ path: "s", typeOnly: false }] },
+  ]);
+  const n = 50_000;
+  const chain = Array.from({ length: n }, (_, i) => e(`f${i}`, `f${(i + 1) % n}`));
+  assert.equal(cycles(Array.from({ length: n }, (_, i) => f(`f${i}`)), chain)[0].loop.length, n);
+});
+
+test("the hub fence is relative: Q3 + 3 IQR over parsed files", () => {
+  const f = (fanIn: number) => ({ path: String(fanIn), module: ".", fanIn, fanOut: 0, role: null, reachedByFramework: false, lines: 1, parsed: true, skipReason: null });
+  assert.equal(hubFence([0, 0, 1, 2, 2, 40].map(f)), 2 + 3 * 2);
+  assert.equal(hubFence([]), 0);
 });
 
 test("no two placed nodes overlap, folded or with panels open", () => {

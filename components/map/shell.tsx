@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   buildModel,
   buildView,
@@ -13,17 +13,16 @@ import {
 } from "@/lib/map/view";
 import { Canvas } from "./canvas";
 import { Pane, type RepoInfo, type Tab } from "./pane";
+import { Rail, categoryOf } from "./rail";
 
 // Map and pane share one selection, one hover and one tab, so the state
 // lives here. Everything is derived in the browser: selecting, hovering and
 // scrolling never fetch.
 export function MapShell({
-  rail,
   files,
   edges,
   repo,
 }: {
-  rail: ReactNode;
   files: MapFile[];
   edges: MapEdge[];
   repo: RepoInfo;
@@ -37,6 +36,14 @@ export function MapShell({
   // receiving mouseleave.
   const [hover, setHover] = useState<Hover>(null);
   const [tab, setTab] = useState<Tab>("structure");
+  // Insights start collapsed and are never the first thing on screen; once
+  // opened they stay open across selections, like the tab.
+  const [insightsOpen, setInsightsOpen] = useState(false);
+  const [category, setCategory] = useState<string | null>(null);
+  const match = useMemo(
+    () => (category === null ? null : new Set(files.filter((f) => categoryOf(f) === category).map((f) => f.path))),
+    [files, category],
+  );
   const view = useMemo(() => buildView(model, open, offsets), [model, open, offsets]);
   // Scrolling a panel never changes sizes or node-to-node edges, so layout
   // runs off a view without offsets and is untouched by scrolling.
@@ -113,7 +120,7 @@ export function MapShell({
 
   return (
     <div className="grid h-full grid-cols-[13rem_minmax(0,1fr)_20rem]">
-      {rail}
+      <Rail files={files} category={category} onCategory={setCategory} />
       <Canvas
         model={model}
         view={view}
@@ -121,6 +128,7 @@ export function MapShell({
         open={open}
         selection={selection}
         hover={hover}
+        match={match}
         onOpen={openFolder}
         onClose={closeFolder}
         onSelectFile={selectFile}
@@ -135,6 +143,8 @@ export function MapShell({
         hover={hover}
         tab={tab}
         onTab={setTab}
+        insightsOpen={insightsOpen}
+        onInsights={setInsightsOpen}
         onSelectFile={revealFile}
         onHover={setHover}
       />

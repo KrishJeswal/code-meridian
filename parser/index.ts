@@ -1,6 +1,6 @@
 import path from "node:path";
 import { Project, ts } from "ts-morph";
-import { noFrameworkAdapter, selectAdapter, type FrameworkAdapter } from "./adapter";
+import { selectAdapter, type FrameworkAdapter } from "./adapter";
 import {
   SCHEMA_VERSION,
   type Coverage,
@@ -12,12 +12,16 @@ import {
 } from "./contract";
 import { dedupeEdges, fanCounts, type ResolvedImport } from "./graph";
 import { extractImports } from "./imports";
+import { nextjsAdapter } from "./nextjs";
 import { Resolver } from "./resolve";
 import { walkRepository, type WalkedFile } from "./walk";
 
 export interface ParseOptions {
   adapters?: readonly FrameworkAdapter[];
 }
+
+// First to detect wins; none detecting falls back to labelling nothing.
+export const DEFAULT_ADAPTERS: readonly FrameworkAdapter[] = [nextjsAdapter];
 
 const EXAMPLES_PER_REASON = 10;
 
@@ -32,7 +36,11 @@ export function parseRepository(rootPath: string, options: ParseOptions = {}): P
   const root = path.resolve(rootPath);
   const walk = walkRepository(root);
   const filePaths = walk.files.map((f) => f.path);
-  const adapter = selectAdapter(options.adapters ?? [noFrameworkAdapter], { root, files: filePaths });
+  const adapter = selectAdapter(options.adapters ?? DEFAULT_ADAPTERS, {
+    root,
+    files: filePaths,
+    packageJsonPaths: walk.packageJsonPaths,
+  });
   const resolver = new Resolver({
     root,
     filePaths,
@@ -89,6 +97,7 @@ export function parseRepository(rootPath: string, options: ParseOptions = {}): P
   const files: FileRecord[] = walk.files.map((f) => {
     const skip = skips.get(f);
     const fan = fans.get(f.path) ?? { fanIn: 0, fanOut: 0 };
+    const label = adapter.label(f.path);
     return {
       path: f.path,
       module: f.module,
@@ -98,7 +107,8 @@ export function parseRepository(rootPath: string, options: ParseOptions = {}): P
       sizeBytes: f.sizeBytes,
       lines: f.lines,
       sha256: f.sha256,
-      role: adapter.roleOf(f.path),
+      role: label?.role ?? null,
+      reachedByFramework: label?.reachedByFramework ?? false,
       fanIn: fan.fanIn,
       fanOut: fan.fanOut,
     };

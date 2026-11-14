@@ -14,7 +14,7 @@ import {
 import { useEffect, useMemo, useRef } from "react";
 import { layout, type Placed } from "@/lib/map/layout";
 import { focusOf, keyOf, nodeActive, viewWindows, type Hover, type MapModel, type Selection, type View } from "@/lib/map/view";
-import { FolderNode, PanelNode, type FolderFlowNode, type PanelFlowNode } from "./nodes";
+import { FolderNode, PanelNode, matchCount, type FolderFlowNode, type PanelFlowNode } from "./nodes";
 
 const nodeTypes: NodeTypes = { folder: FolderNode, panel: PanelNode };
 
@@ -65,6 +65,8 @@ export interface CanvasProps {
   open: ReadonlySet<string>;
   selection: Selection;
   hover: Hover;
+  // Files in the rail's chosen category; null when none is chosen.
+  match: ReadonlySet<string> | null;
   onOpen: (dir: string) => void;
   onClose: (dir: string) => void;
   onSelectFile: (path: string) => void;
@@ -74,7 +76,7 @@ export interface CanvasProps {
 }
 
 function MapCanvas(props: CanvasProps) {
-  const { model, view, layoutView, open, selection, hover, onOpen, onClose, onSelectFile, onClearSelection, onHover, onScroll } = props;
+  const { model, view, layoutView, open, selection, hover, match, onOpen, onClose, onSelectFile, onClearSelection, onHover, onScroll } = props;
   const placed = useMemo(() => layout(layoutView), [layoutView]);
   const focus = useMemo(() => focusOf(model, view, selection), [model, view, selection]);
   const windows = useMemo(() => viewWindows(model, view), [model, view]);
@@ -138,17 +140,18 @@ function MapCanvas(props: CanvasProps) {
           // coloured edge crossing an unrelated folder isn't darkened by its
           // translucent box; active nodes above them, so edges still run
           // under the rows they connect to.
-          zIndex: focus && !nodeActive(focus, n) ? Z_DIMMED_NODE : Z_NODE,
-          data: { node: n, focus, selection, hoverKey, onOpen, onClose, onSelectFile, onHover, onScroll },
+          zIndex: (focus && !nodeActive(focus, n)) || matchCount(match, n) === 0 ? Z_DIMMED_NODE : Z_NODE,
+          data: { node: n, focus, match, selection, hoverKey, onOpen, onClose, onSelectFile, onHover, onScroll },
         };
       }),
-    [view, placed, focus, selection, hoverKey, onOpen, onClose, onSelectFile, onHover, onScroll],
+    [view, placed, focus, match, selection, hoverKey, onOpen, onClose, onSelectFile, onHover, onScroll],
   );
 
   const flowEdges = useMemo(
     () =>
       view.edges.map((e): Edge => {
         const dir = focus?.direction.get(e.id);
+        const outside = match !== null && !e.pairs.some(([s, t]) => match.has(s) || match.has(t));
         const stroke = dir === "in" ? "var(--incoming)" : dir === "out" ? "var(--outgoing)" : "var(--border-strong)";
         return {
           id: e.id,
@@ -159,10 +162,10 @@ function MapCanvas(props: CanvasProps) {
           selectable: false,
           focusable: false,
           zIndex: dir ? Z_HIGHLIGHTED_EDGE : Z_EDGE,
-          style: { stroke, strokeWidth: dir ? 1.5 : 1, opacity: focus && !dir ? 0.12 : 1 },
+          style: { stroke, strokeWidth: dir ? 1.5 : 1, opacity: (focus && !dir) || outside ? 0.12 : 1 },
         };
       }),
-    [view, focus],
+    [view, focus, match],
   );
 
   return (

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // The output file is the contract every later phase reads. Bump the version on
 // any change a reader would notice.
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const SkipReason = z.enum([
   "declaration-file",
@@ -54,6 +54,7 @@ export const FileRecord = z.object({
   lines: z.number().int().nonnegative().nullable(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   role: z.string().nullable(),
+  reachedByFramework: z.boolean(),
   fanIn: z.number().int().nonnegative(),
   fanOut: z.number().int().nonnegative(),
 });

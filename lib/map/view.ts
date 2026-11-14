@@ -9,6 +9,7 @@ export interface MapFile {
   fanIn: number;
   fanOut: number;
   role: string | null;
+  reachedByFramework: boolean;
   lines: number | null;
   parsed: boolean;
   skipReason: string | null;

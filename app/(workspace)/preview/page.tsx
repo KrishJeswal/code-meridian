@@ -8,12 +8,13 @@ const FIXTURE = "fixtures/chatbot-ui.parse.json";
 
 export default function PreviewPage() {
   const result = readParseResult(path.join(process.cwd(), FIXTURE));
-  const files = result.files.map(({ path, module, fanIn, fanOut, role, lines, parsed, skipReason }) => ({
+  const files = result.files.map(({ path, module, fanIn, fanOut, role, reachedByFramework, lines, parsed, skipReason }) => ({
     path,
     module,
     fanIn,
     fanOut,
     role,
+    reachedByFramework,
     lines,
     parsed,
     skipReason,

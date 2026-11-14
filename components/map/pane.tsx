@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { INSIGHT_TEXT, insights, type Cycle } from "@/lib/map/insights";
+import { DEFAULT_DEPTH, reach, type Direction } from "@/lib/map/reach";
 import {
   UNCLASSIFIED,
   fileDetail,
@@ -20,6 +22,8 @@ export interface RepoInfo {
   importsResolved: number;
 }
 
+const FRAMEWORKS: Record<string, string> = { none: "None detected", nextjs: "Next.js" };
+
 const fmt = (n: number): string => n.toLocaleString("en-US");
 const nFiles = (n: number): string => `${fmt(n)} ${n === 1 ? "file" : "files"}`;
 
@@ -30,6 +34,8 @@ interface PaneProps {
   hover: Hover;
   tab: Tab;
   onTab: (tab: Tab) => void;
+  insightsOpen: boolean;
+  onInsights: (open: boolean) => void;
   onSelectFile: (path: string) => void;
   onHover: (hover: Hover) => void;
 }
@@ -73,7 +79,8 @@ function Explanation({ selection }: { selection: Selection }) {
 
 function Structure(props: PaneProps) {
   const { selection } = props;
-  if (selection?.kind === "file") return <FileView {...props} path={selection.path} />;
+  // Keyed by path so a walk opened on one file doesn't carry to the next.
+  if (selection?.kind === "file") return <FileView key={selection.path} {...props} path={selection.path} />;
   if (selection?.kind === "folder") return <FolderView {...props} dir={selection.dir} />;
   return <RepoView {...props} />;
 }
@@ -161,15 +168,27 @@ function RepoView(props: PaneProps) {
   const { model, repo } = props;
   const files = useMemo(() => [...model.files.values()], [model]);
   const s = useMemo(() => repoSummary(files), [files]);
+  const routeFiles = files.filter((f) => f.role === "route").length;
   return (
     <>
       <h2 className="px-3 pt-3 font-mono text-[15px] font-semibold tracking-[-0.01em]">{repo.name}</h2>
       <Facts
         rows={[
-          ["Framework", repo.adapter === "none" ? "None detected" : repo.adapter],
+          ["Framework", FRAMEWORKS[repo.adapter] ?? repo.adapter],
           ["Files", fmt(files.length)],
           ["Imports", `${fmt(repo.importsTotal)}, ${fmt(repo.importsResolved)} to repository files`],
-          ["Routes", <span key="r" className="text-text-muted">Not detected: no framework adapter</span>],
+          [
+            "Routes",
+            repo.adapter === "none" ? (
+              <span key="r" className="text-text-muted">Not detected: no framework adapter</span>
+            ) : (
+              // A route is a method and a full path. Only the file is known
+              // here, so the count is of files, never of routes.
+              <span key="r">
+                {nFiles(routeFiles)} <span className="text-text-muted">by convention; methods not read</span>
+              </span>
+            ),
+          ],
           ["Unidentified", `${nFiles(s.unclassified)} no convention could identify`],
         ]}
       />
@@ -179,7 +198,85 @@ function RepoView(props: PaneProps) {
       <Section title="Imported by nothing: start reading here" count={`${s.unimported.length} of ${fmt(s.unimportedCount)}`}>
         <PathList items={rankedItems(s.unimported, "out")} props={props} empty="Every parsed file is imported by another." />
       </Section>
+      <InsightsPanel {...props} />
     </>
+  );
+}
+
+// Collapsed until asked for, and last in the pane: this explains a codebase,
+// it doesn't grade one. Unimported files lead because they're where reading
+// starts; cycles and long files read closer to a verdict, so they go last.
+function InsightsPanel(props: PaneProps) {
+  const { model, insightsOpen, onInsights } = props;
+  const found = useMemo(() => insights([...model.files.values()], model.edges), [model]);
+  const total = found.unimported.length + found.hubs.length + found.cycles.length + found.long.length;
+  return (
+    <section className="border-t border-border">
+      <button
+        type="button"
+        aria-expanded={insightsOpen}
+        onClick={() => onInsights(!insightsOpen)}
+        className="flex h-8 w-full items-center gap-2 px-3 text-left text-[11px] text-text-muted hover:text-text"
+      >
+        <span aria-hidden className="w-2 font-mono">{insightsOpen ? "−" : "+"}</span>
+        <span className="flex-1">Insights</span>
+        <span className="font-mono">{fmt(total)}</span>
+      </button>
+      {insightsOpen ? (
+        <>
+          <InsightGroup title="Imported by nothing" text={INSIGHT_TEXT.unimported} count={found.unimported.length}>
+            <PathList items={found.unimported.map((f) => ({ path: f.path, right: `${fmt(f.fanOut)} out` }))} props={props} empty="None." />
+          </InsightGroup>
+          <InsightGroup title={`Imported by more than ${fmt(found.hubFence)}`} text={INSIGHT_TEXT.hubs} count={found.hubs.length}>
+            <PathList items={found.hubs.map((f) => ({ path: f.path, right: `${fmt(f.fanIn)} in` }))} props={props} empty="None." />
+          </InsightGroup>
+          <InsightGroup title="Import cycles" text={INSIGHT_TEXT.cycles} count={found.cycles.length}>
+            {found.cycles.length === 0 ? <p className="px-3 py-1 text-text-faint">None.</p> : null}
+            {found.cycles.map((c) => (
+              <CycleView key={c.members[0]} cycle={c} props={props} />
+            ))}
+          </InsightGroup>
+          <InsightGroup title="Long files" text={INSIGHT_TEXT.long} count={found.long.length}>
+            <PathList items={found.long.map((f) => ({ path: f.path, right: `${fmt(f.lines ?? 0)} lines` }))} props={props} empty="None." />
+          </InsightGroup>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+function InsightGroup({ title, text, count, children }: { title: string; text: string; count: number; children: ReactNode }) {
+  return (
+    <section className="border-t border-border py-2">
+      <h3 className="flex items-baseline justify-between px-3 text-[11px] text-text-muted">
+        <span>{title}</span>
+        <span className="font-mono">{fmt(count)}</span>
+      </h3>
+      <p className="px-3 pb-1 text-[11px] text-text-faint">{text}</p>
+      {children}
+    </section>
+  );
+}
+
+function CycleView({ cycle, props }: { cycle: Cycle; props: PaneProps }) {
+  const first = cycle.loop[0].path;
+  return (
+    <div className="py-1">
+      <PathList
+        items={cycle.loop.map((step, k) => ({
+          path: step.path,
+          note: step.typeOnly ? "type" : undefined,
+          right: k === cycle.loop.length - 1 ? `→ ${first.slice(first.lastIndexOf("/") + 1)}` : "↓",
+        }))}
+        props={props}
+        empty=""
+      />
+      {cycle.members.length > cycle.loop.length ? (
+        <p className="px-3 text-[11px] text-text-faint">
+          {fmt(cycle.members.length)} files reach each other; this is the shortest loop through the first.
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -203,6 +300,7 @@ function FileView(props: PaneProps & { path: string }) {
           ["Imported by", nFiles(importedBy.length)],
         ]}
       />
+      <Walks {...props} path={file.path} />
       <Section title="Imports" count={fmt(imports.length)}>
         <PathList items={neighbourItems(imports)} props={props} empty="Imports no files in this repository." />
       </Section>
@@ -237,6 +335,72 @@ function FolderView(props: PaneProps & { dir: string }) {
           ))}
         </ul>
       </Section>
+    </>
+  );
+}
+
+const WALKS: { direction: Direction; label: string; level: string; empty: string }[] = [
+  { direction: "dependents", label: "Blast radius", level: "importing it", empty: "Nothing in this repository depends on it." },
+  { direction: "dependencies", label: "Dependency chain", level: "it needs", empty: "It needs no files in this repository." },
+];
+
+// Arithmetic over the edge list already in the browser: no spinner, no
+// request. Two levels by default; deeper is one click per level, because a
+// few levels further usually returns most of the repository.
+function Walks(props: PaneProps & { path: string }) {
+  const { model, path } = props;
+  const [walk, setWalk] = useState<{ direction: Direction; depth: number } | null>(null);
+  const result = useMemo(
+    () => (walk === null ? null : reach(model.edges, path, walk.direction, walk.depth)),
+    [model, path, walk],
+  );
+  const active = WALKS.find((w) => w.direction === walk?.direction);
+  const found = result?.levels.reduce((n, l) => n + l.length, 0) ?? 0;
+
+  return (
+    <>
+      <div className="flex gap-2 px-3 pb-3">
+        {WALKS.map((w) => {
+          const on = walk?.direction === w.direction;
+          return (
+            <button
+              key={w.direction}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setWalk(on ? null : { direction: w.direction, depth: DEFAULT_DEPTH })}
+              className={`h-6 rounded-[3px] border px-2 text-xs ${
+                on ? "border-accent bg-accent/12 text-accent" : "border-border-strong hover:bg-surface-sunken"
+              }`}
+            >
+              {w.label}
+            </button>
+          );
+        })}
+      </div>
+      {walk && result && active ? (
+        <Section title={`${active.label}, ${walk.depth} ${walk.depth === 1 ? "level" : "levels"}`} count={fmt(found)}>
+          {result.levels.length === 0 ? <p className="px-3 py-1 text-text-faint">{active.empty}</p> : null}
+          {result.levels.map((level, d) => (
+            <div key={d}>
+              <h4 className="px-3 pt-1 text-[11px] text-text-faint">
+                {d === 0 ? `Directly ${active.level}` : `${d + 1} steps away`}: {fmt(level.length)}
+              </h4>
+              <PathList items={level.map((p) => ({ path: p }))} props={props} empty="" />
+            </div>
+          ))}
+          {result.more ? (
+            <button
+              type="button"
+              onClick={() => setWalk({ direction: walk.direction, depth: walk.depth + 1 })}
+              className="mx-3 mt-1 h-6 rounded-[3px] border border-border-strong px-2 text-xs hover:bg-surface-sunken"
+            >
+              One level deeper
+            </button>
+          ) : result.levels.length > 0 ? (
+            <p className="px-3 pt-1 text-[11px] text-text-faint">Nothing further.</p>
+          ) : null}
+        </Section>
+      ) : null}
     </>
   );
 }

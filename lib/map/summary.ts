@@ -1,3 +1,4 @@
+import { unimported as unimportedFiles } from "./insights";
 import type { MapEdge, MapFile, MapModel } from "./view";
 
 export const UNCLASSIFIED = "Unclassified";
@@ -20,14 +21,11 @@ function byCountThenPath(a: Ranked, b: Ranked): number {
   return b.count - a.count || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 }
 
-// Where reading starts: parsed files nothing in the repository imports,
-// biggest roots first. Skipped files are left out because nothing was read
-// from them, so "imports nothing and imported by nothing" would be a guess.
+// Where reading starts: the same files the unimported insight lists, so the
+// two never disagree, biggest roots first.
 export function repoSummary(files: readonly MapFile[]): RepoSummary {
   const imported = files.filter((f) => f.fanIn > 0).map((f) => ({ path: f.path, count: f.fanIn }));
-  const unimported = files
-    .filter((f) => f.parsed && f.fanIn === 0)
-    .map((f) => ({ path: f.path, count: f.fanOut }));
+  const unimported = unimportedFiles(files).map((f) => ({ path: f.path, count: f.fanOut }));
   return {
     mostImported: imported.sort(byCountThenPath).slice(0, TOP),
     importedCount: imported.length,

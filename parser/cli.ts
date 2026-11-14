@@ -27,6 +27,10 @@ function print(r: ParseResult): void {
   if (skipped.length > LIST_LIMIT) log(`  … ${skipped.length - LIST_LIMIT} more skipped files in the output file`);
   log(`modules     ${new Set(r.files.map((f) => f.module)).size} distinct folders`);
   if (r.files.some((f) => f.module.length === 0)) log("  WARNING: a file has an empty module");
+  const roles = new Map<string, number>();
+  for (const f of r.files) roles.set(f.role ?? "(none)", (roles.get(f.role ?? "(none)") ?? 0) + 1);
+  log(`roles       ${[...roles].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ")}`);
+  log(`            ${r.files.filter((f) => f.reachedByFramework).length} reached by the framework or a tool by convention`);
 
   log("");
   const s = c.imports.byStatus;

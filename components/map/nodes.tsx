@@ -18,6 +18,7 @@ import {
 export type MapNodeData = {
   node: ViewNode;
   focus: Focus | null;
+  match: ReadonlySet<string> | null;
   selection: Selection;
   hoverKey: string | null;
   onOpen: (dir: string) => void;
@@ -46,6 +47,24 @@ function dimmed(focus: Focus | null, key: string): boolean {
   return focus !== null && !focus.active.has(key);
 }
 
+// How many of a node's files are in the rail's chosen category. Null when
+// none is chosen. Summed over every node it equals the rail's count.
+export function matchCount(match: ReadonlySet<string> | null, node: ViewNode): number | null {
+  return match === null ? null : node.folder.files.filter((p) => match.has(p)).length;
+}
+
+function MatchBadge({ count }: { count: number | null }) {
+  if (count === null || count === 0) return null;
+  return (
+    <span
+      title={`${count} ${count === 1 ? "file" : "files"} in the chosen category`}
+      className="pointer-events-none absolute -top-2 -right-2 z-10 rounded-[3px] border border-accent bg-surface px-1 font-mono text-[10px] leading-[14px] text-accent"
+    >
+      {count}
+    </span>
+  );
+}
+
 function fanText(fanIn: number, fanOut: number): string {
   return `in ${fanIn}  out ${fanOut}`;
 }
@@ -55,12 +74,14 @@ function smooth(): ScrollBehavior {
 }
 
 export function FolderNode({ data }: NodeProps<FolderFlowNode>) {
-  const { node, focus, hoverKey } = data;
+  const { node, focus, match, hoverKey } = data;
   const f = node.folder;
   const hovered = hoverKey === node.id;
+  const count = matchCount(match, node);
   return (
-    <div className={`relative h-full w-full ${dimmed(focus, node.id) ? "opacity-35" : ""}`}>
+    <div className={`relative h-full w-full ${dimmed(focus, node.id) || count === 0 ? "opacity-35" : ""}`}>
       <Ports id={node.id} />
+      <MatchBadge count={count} />
       {/* Mouse clicks arrive through the flow's onNodeClick, which is also
           what makes React Flow let pointer events reach any node. */}
       <div
@@ -127,8 +148,9 @@ const STEP: Record<string, (current: number, last: number) => number> = {
 };
 
 export function PanelNode({ id, data }: NodeProps<PanelFlowNode>) {
-  const { node, focus, selection, hoverKey } = data;
+  const { node, focus, match, selection, hoverKey } = data;
   const f = node.folder;
+  const count = matchCount(match, node);
   const folderSelected = selection?.kind === "folder" && selection.dir === node.id;
   const shown = new Set(node.rows.map((r) => r.path));
   // A row outside the on-screen set attaches (and dims) as the above/below
@@ -219,6 +241,9 @@ export function PanelNode({ id, data }: NodeProps<PanelFlowNode>) {
   const pressedInside = useRef(false);
 
   return (
+    // The badge sits on the corner, outside the panel's clipped box.
+    <div className="relative h-full w-full">
+      <MatchBadge count={count} />
     <div
       onPointerDownCapture={() => {
         pressedInside.current = true;
@@ -229,7 +254,7 @@ export function PanelNode({ id, data }: NodeProps<PanelFlowNode>) {
       }}
       className={`flex h-full w-full flex-col overflow-hidden rounded-[4px] border bg-surface-raised ${
         folderSelected || hoverKey === node.id ? "border-accent" : "border-border-strong"
-      } ${anyActive ? "" : "opacity-35"}`}
+      } ${anyActive && count !== 0 ? "" : "opacity-35"}`}
     >
       <button
         type="button"
@@ -265,7 +290,12 @@ export function PanelNode({ id, data }: NodeProps<PanelFlowNode>) {
           const selected = selection?.kind === "file" && selection.path === r.path;
           const hovered = hoverKey === r.path;
           return (
-            <li key={r.path} className={`relative h-[22px] ${dimmed(focus, keyFor(r.path, index)) ? "opacity-35" : ""}`}>
+            <li
+              key={r.path}
+              className={`relative h-[22px] ${
+                dimmed(focus, keyFor(r.path, index)) || (match !== null && count !== 0 && !match.has(r.path)) ? "opacity-35" : ""
+              }`}
+            >
               <Ports id={r.path} />
               <button
                 type="button"
@@ -292,6 +322,7 @@ export function PanelNode({ id, data }: NodeProps<PanelFlowNode>) {
       {node.scrolls ? (
         <EdgeRow nodeId={node.id} which={BELOW} count={node.below} focus={focus} hoverKey={hoverKey} onPage={() => page(1)} />
       ) : null}
+    </div>
     </div>
   );
 }
