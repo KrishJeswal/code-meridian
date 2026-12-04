@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { readParseResult } from "../../parser/read";
+import type { ParseResult } from "../../parser/contract";
+import { parseRepository } from "../../parser/index";
 import { fold, foldAt } from "./fold";
 import { shortestUniqueLabels } from "./labels";
 import { layout } from "./layout";
@@ -10,6 +13,43 @@ import { reach } from "./reach";
 import { stronglyConnected } from "./scc";
 import { fileDetail, folderDetail, repoSummary } from "./summary";
 import { ABOVE, BELOW, WINDOW, buildModel, buildView, clampOffset, focusOf, offsetToShow } from "./view";
+
+// A Next.js-shaped repository written to a temp dir and run through the real
+// parser: a folder long enough to scroll, a hub, two cycles (one type-only),
+// a page nothing imports, a long file and unimported scripts. Generated
+// rather than checked in, so the map is tested against parser output without
+// a stored copy of anyone's code.
+function sampleRepo(): ParseResult {
+  const root = mkdtempSync(path.join(tmpdir(), "meridian-sample-"));
+  const put = (rel: string, text: string) => {
+    mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    writeFileSync(path.join(root, rel), text);
+  };
+  const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+  put("package.json", JSON.stringify({ name: "sample", dependencies: { next: "16.0.0", react: "19.0.0" } }));
+  put("tsconfig.json", JSON.stringify({ compilerOptions: { baseUrl: ".", paths: { "@/*": ["./*"] }, jsx: "preserve", module: "esnext", moduleResolution: "bundler" } }));
+  put("lib/utils.ts", "export const cn = 1;\n");
+  for (const i of range(30))
+    put(`components/ui/c${i}.tsx`, `import { cn } from "@/lib/utils";\n${i % 3 ? `import "./c${i - 1}";\n` : ""}export const c${i} = cn;\n`);
+  for (const i of range(10))
+    put(`components/chat/m${i}.tsx`, `import "@/components/ui/c${i}";\nimport "@/components/ui/c${i + 10}";\nimport "@/lib/state/s${i % 8}";\n`);
+  for (const i of range(8))
+    put(`lib/state/s${i}.ts`, `import "@/lib/utils";\n${i < 2 ? `import "./s${1 - i}";\n` : ""}`);
+  for (const i of range(12)) put(`lib/l${i}.ts`, `import "./utils";\nimport "@/db/d${i % 8}";\n`);
+  for (const i of range(8)) put(`db/d${i}.ts`, `import type { T } from "@/types/t${i % 6}";\nexport const d: T = ${i};\n`);
+  for (const i of range(6))
+    put(`types/t${i}.ts`, `${i < 2 ? `import type { T as U } from "./t${1 - i}";\nexport type V = U;\n` : ""}export type T = number;\n`);
+  for (const i of range(8)) put(`hooks/h${i}.ts`, `import "@/lib/l${i}";\nimport "@/lib/utils";\n${i === 0 ? `import "@/lib/long";\n` : ""}`);
+  put("lib/long.ts", range(600).map((i) => `export const v${i} = ${i};`).join("\n"));
+  put("app/layout.tsx", "export default function Layout() { return null; }\n");
+  put("app/page.tsx", `import "@/components/chat/m0";\n`);
+  put("app/chat/page.tsx", `import "@/components/chat/m1";\n`);
+  put("app/settings/page.tsx", "export default function Page() { return null; }\n");
+  put("app/api/x/route.ts", `import "@/lib/l0";\n`);
+  put("scripts/seed.ts", `import "@/lib/utils";\n`);
+  put("scripts/report.ts", `import "@/hooks/h1";\n`);
+  return parseRepository(root);
+}
 
 const files = (paths: string[]) =>
   paths.map((p) => ({ path: p, module: p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "." }));
@@ -55,8 +95,15 @@ test("labels are the shortest unique path suffix", () => {
   });
 });
 
-describe("the checked-in fixture", () => {
-  const r = readParseResult(path.join(process.cwd(), "fixtures/chatbot-ui.parse.json"));
+const sample = sampleRepo();
+
+describe("a generated repository, through the parser", () => {
+  const r = sample;
+
+  test("the sample resolves every import, so the properties below are about a full graph", () => {
+    assert.equal(r.coverage.imports.byStatus.unresolved, 0);
+    assert.equal(r.adapter, "nextjs");
+  });
   const model = buildModel(r.files, r.edges);
   const closed = buildView(model, new Set());
 
@@ -167,7 +214,7 @@ describe("the checked-in fixture", () => {
     }
   });
 
-  test("the fixture's insights are facts about its edge list", () => {
+  test("the sample's insights are facts about its edge list", () => {
     const i = insights(r.files, r.edges);
     for (const f of i.unimported) assert.ok(f.fanIn === 0 && !f.reachedByFramework, f.path);
     assert.ok(!i.unimported.some((f) => f.role === "page" || f.role === "route"));
@@ -239,9 +286,9 @@ test("the hub fence is relative: Q3 + 3 IQR over parsed files", () => {
 });
 
 test("no two placed nodes overlap, folded or with panels open", () => {
-  const r = readParseResult(path.join(process.cwd(), "fixtures/chatbot-ui.parse.json"));
-  const model = buildModel(r.files, r.edges);
-  for (const open of [[], ["components/ui"], ["components/ui", "lib", "db", "types"]]) {
+  const model = buildModel(sample.files, sample.edges);
+  const bySize = [...model.folders].sort((a, b) => b.files.length - a.files.length).map((f) => f.dir);
+  for (const open of [[], bySize.slice(0, 1), bySize.slice(0, 4)]) {
     const p = [...layout(buildView(model, new Set(open))).values()];
     for (let i = 0; i < p.length; i++)
       for (let j = i + 1; j < p.length; j++) {

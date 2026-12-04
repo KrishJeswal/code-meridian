@@ -11,7 +11,9 @@ import {
   type MapFile,
   type Selection,
 } from "@/lib/map/view";
+import type { CoverageSummary } from "@/lib/map/coverage";
 import { Canvas } from "./canvas";
+import { CoverageBanner } from "./coverage-banner";
 import { Pane, type RepoInfo, type Tab } from "./pane";
 import { Rail, categoryOf } from "./rail";
 
@@ -22,10 +24,12 @@ export function MapShell({
   files,
   edges,
   repo,
+  coverage,
 }: {
   files: MapFile[];
   edges: MapEdge[];
   repo: RepoInfo;
+  coverage: CoverageSummary;
 }) {
   const model = useMemo(() => buildModel(files, edges), [files, edges]);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
@@ -39,6 +43,7 @@ export function MapShell({
   // Insights start collapsed and are never the first thing on screen; once
   // opened they stay open across selections, like the tab.
   const [insightsOpen, setInsightsOpen] = useState(false);
+  const [coverageOpen, setCoverageOpen] = useState(true);
   const [category, setCategory] = useState<string | null>(null);
   const match = useMemo(
     () => (category === null ? null : new Set(files.filter((f) => categoryOf(f) === category).map((f) => f.path))),
@@ -121,21 +126,26 @@ export function MapShell({
   return (
     <div className="grid h-full grid-cols-[13rem_minmax(0,1fr)_20rem]">
       <Rail files={files} category={category} onCategory={setCategory} />
-      <Canvas
-        model={model}
-        view={view}
-        layoutView={layoutView}
-        open={open}
-        selection={selection}
-        hover={hover}
-        match={match}
-        onOpen={openFolder}
-        onClose={closeFolder}
-        onSelectFile={selectFile}
-        onClearSelection={clearSelection}
-        onHover={setHover}
-        onScroll={setFolderOffset}
-      />
+      <div className="flex min-h-0 min-w-0 flex-col">
+        <CoverageBanner coverage={coverage} open={coverageOpen} onOpen={setCoverageOpen} />
+        <div className="grid min-h-0 flex-1">
+          <Canvas
+            model={model}
+            view={view}
+            layoutView={layoutView}
+            open={open}
+            selection={selection}
+            hover={hover}
+            match={match}
+            onOpen={openFolder}
+            onClose={closeFolder}
+            onSelectFile={selectFile}
+            onClearSelection={clearSelection}
+            onHover={setHover}
+            onScroll={setFolderOffset}
+          />
+        </div>
+      </div>
       <Pane
         model={model}
         repo={repo}

@@ -14,7 +14,7 @@ import { dedupeEdges, fanCounts, type ResolvedImport } from "./graph";
 import { extractImports } from "./imports";
 import { nextjsAdapter } from "./nextjs";
 import { Resolver } from "./resolve";
-import { walkRepository, type WalkedFile } from "./walk";
+import { walkRepository, type WalkResult, type WalkedFile } from "./walk";
 
 export interface ParseOptions {
   adapters?: readonly FrameworkAdapter[];
@@ -32,9 +32,23 @@ function syntaxError(program: ts.Program, sf: ts.SourceFile): string | null {
   return `line ${line}: ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`;
 }
 
-export function parseRepository(rootPath: string, options: ParseOptions = {}): ParseResult {
+// Selection and parsing are separate calls so a caller reporting progress can
+// say how many files were selected before the slow, synchronous part starts.
+export interface Selection {
+  root: string;
+  walk: WalkResult;
+}
+
+export function selectFiles(rootPath: string): Selection {
   const root = path.resolve(rootPath);
-  const walk = walkRepository(root);
+  return { root, walk: walkRepository(root) };
+}
+
+export function parseRepository(rootPath: string, options: ParseOptions = {}): ParseResult {
+  return parseSelection(selectFiles(rootPath), options);
+}
+
+export function parseSelection({ root, walk }: Selection, options: ParseOptions = {}): ParseResult {
   const filePaths = walk.files.map((f) => f.path);
   const adapter = selectAdapter(options.adapters ?? DEFAULT_ADAPTERS, {
     root,

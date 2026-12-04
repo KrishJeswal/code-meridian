@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       analyses: {
         Row: {
+          adapter: string | null
           commit_sha: string | null
           created_at: string
           created_by: string
@@ -25,12 +26,18 @@ export type Database = {
           files_total: number | null
           finished_at: string | null
           id: string
+          imports_total: number | null
           org_id: string
           project_id: string
+          stage: Database["public"]["Enums"]["analysis_stage"] | null
+          stage_at: string | null
+          stage_message: string | null
           started_at: string | null
           status: Database["public"]["Enums"]["analysis_status"]
         }
+        ComputedFields: never
         Insert: {
+          adapter?: string | null
           commit_sha?: string | null
           created_at?: string
           created_by: string
@@ -40,12 +47,17 @@ export type Database = {
           files_total?: number | null
           finished_at?: string | null
           id?: string
+          imports_total?: number | null
           org_id: string
           project_id: string
+          stage?: Database["public"]["Enums"]["analysis_stage"] | null
+          stage_at?: string | null
+          stage_message?: string | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["analysis_status"]
         }
         Update: {
+          adapter?: string | null
           commit_sha?: string | null
           created_at?: string
           created_by?: string
@@ -55,8 +67,12 @@ export type Database = {
           files_total?: number | null
           finished_at?: string | null
           id?: string
+          imports_total?: number | null
           org_id?: string
           project_id?: string
+          stage?: Database["public"]["Enums"]["analysis_stage"] | null
+          stage_at?: string | null
+          stage_message?: string | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["analysis_status"]
         }
@@ -80,33 +96,40 @@ export type Database = {
       edges: {
         Row: {
           analysis_id: string
+          detail: string | null
           id: number
           kind: Database["public"]["Enums"]["edge_kind"]
+          line: number | null
           org_id: string
           source_file_id: string
-          specifier: string
+          specifier: string | null
           target_file_id: string | null
           type_only: boolean
           unresolved_reason: string | null
         }
+        ComputedFields: never
         Insert: {
           analysis_id: string
+          detail?: string | null
           id?: never
           kind: Database["public"]["Enums"]["edge_kind"]
+          line?: number | null
           org_id: string
           source_file_id: string
-          specifier: string
+          specifier?: string | null
           target_file_id?: string | null
           type_only?: boolean
           unresolved_reason?: string | null
         }
         Update: {
           analysis_id?: string
+          detail?: string | null
           id?: never
           kind?: Database["public"]["Enums"]["edge_kind"]
+          line?: number | null
           org_id?: string
           source_file_id?: string
-          specifier?: string
+          specifier?: string | null
           target_file_id?: string | null
           type_only?: boolean
           unresolved_reason?: string | null
@@ -151,6 +174,7 @@ export type Database = {
           model: string
           org_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -187,6 +211,7 @@ export type Database = {
           role: string
           source: Database["public"]["Enums"]["file_role_source"]
         }
+        ComputedFields: never
         Insert: {
           analysis_id: string
           file_id: string
@@ -233,28 +258,44 @@ export type Database = {
         Row: {
           analysis_id: string
           id: string
+          lines: number | null
+          module: string
           org_id: string
           parsed: boolean
           path: string
+          reached_by_framework: boolean
+          sha256: string | null
           size_bytes: number | null
+          skip_detail: string | null
           skip_reason: string | null
         }
+        ComputedFields: never
         Insert: {
           analysis_id: string
           id?: string
+          lines?: number | null
+          module: string
           org_id: string
           parsed: boolean
           path: string
+          reached_by_framework?: boolean
+          sha256?: string | null
           size_bytes?: number | null
+          skip_detail?: string | null
           skip_reason?: string | null
         }
         Update: {
           analysis_id?: string
           id?: string
+          lines?: number | null
+          module?: string
           org_id?: string
           parsed?: boolean
           path?: string
+          reached_by_framework?: boolean
+          sha256?: string | null
           size_bytes?: number | null
+          skip_detail?: string | null
           skip_reason?: string | null
         }
         Relationships: [
@@ -284,6 +325,7 @@ export type Database = {
           id: number
           org_id: string
         }
+        ComputedFields: never
         Insert: {
           analysis_id: string
           blast_radius: number
@@ -331,6 +373,7 @@ export type Database = {
           created_at: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id: string
@@ -349,6 +392,7 @@ export type Database = {
           repo_name: string
           repo_owner: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -382,6 +426,7 @@ export type Database = {
           org_id: string
           path: string
         }
+        ComputedFields: never
         Insert: {
           analysis_id: string
           file_id: string
@@ -430,6 +475,7 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
+      analysis_stage: "fetching" | "selecting" | "parsing" | "storing"
       analysis_status: "queued" | "running" | "complete" | "failed"
       edge_kind: "import" | "reexport" | "dynamic" | "require"
       file_role_source: "convention" | "model"
@@ -560,6 +606,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      analysis_stage: ["fetching", "selecting", "parsing", "storing"],
       analysis_status: ["queued", "running", "complete", "failed"],
       edge_kind: ["import", "reexport", "dynamic", "require"],
       file_role_source: ["convention", "model"],

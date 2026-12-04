@@ -1,5 +1,9 @@
 import { auth } from "@clerk/nextjs/server";
+import Link from "next/link";
 import { Suspense } from "react";
+import { AnalyseForm } from "@/components/analysis/analyse-form";
+import { StageCell } from "@/components/analysis/stage-cell";
+import { isStaleNow } from "@/lib/pipeline/stale";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 const LIST_LIMIT = 50;
@@ -40,7 +44,7 @@ async function AnalysesList() {
   const { data, error } = await supabase
     .from("analyses")
     .select(
-      "id, status, commit_sha, created_at, finished_at, files_total, files_parsed, files_skipped, error, project:projects (repo_owner, repo_name)",
+      "id, status, stage, stage_message, stage_at, commit_sha, created_at, finished_at, files_total, files_parsed, files_skipped, error, project:projects (repo_owner, repo_name)",
     )
     .order("created_at", { ascending: false })
     .limit(LIST_LIMIT);
@@ -50,7 +54,8 @@ async function AnalysesList() {
   if (data.length === 0) {
     return (
       <p className="px-3 py-8 text-text-muted">
-        This organization hasn&apos;t analysed a repository yet.
+        This organization hasn&apos;t analysed a repository yet. Paste a public
+        GitHub URL above.
       </p>
     );
   }
@@ -76,24 +81,24 @@ async function AnalysesList() {
             >
               <td className={`${td} font-mono text-xs font-medium`}>
                 {a.project ? (
-                  <>
+                  <Link href={`/analyses/${a.id}`} className="hover:text-accent">
                     <span className="text-text-muted">
                       {a.project.repo_owner}/
                     </span>
                     {a.project.repo_name}
-                  </>
+                  </Link>
                 ) : null}
               </td>
               <td className={`${td} font-mono text-xs text-text-muted`}>
                 {a.commit_sha?.slice(0, 7)}
               </td>
               <td className={td}>
-                {a.status}
-                {a.error ? (
-                  <div className="mt-0.5 max-w-[40ch] whitespace-normal text-[11px] leading-snug text-text-muted">
-                    {a.error}
-                  </div>
-                ) : null}
+                <StageCell
+                  id={a.id}
+                  initial={{ status: a.status, stage: a.stage, message: a.stage_message }}
+                  stale={isStaleNow(a)}
+                  error={a.error}
+                />
               </td>
               <td className={`${td} text-right font-mono text-xs`}>
                 {a.files_parsed !== null && a.files_total !== null ? (
@@ -125,10 +130,11 @@ async function AnalysesList() {
 export default function DashboardPage() {
   return (
     <section className="flex min-h-full flex-col">
-      <div className="flex h-11 shrink-0 items-center border-b border-border px-3">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-6 border-b border-border px-3">
         <Suspense>
           <OrganizationHeader />
         </Suspense>
+        <AnalyseForm />
       </div>
       <Suspense
         fallback={<p className="px-3 py-8 text-text-muted">Loading analyses…</p>}

@@ -17,9 +17,13 @@ export type Tab = "structure" | "explanation";
 
 export interface RepoInfo {
   name: string;
+  commit: string | null;
   adapter: string;
   importsTotal: number;
   importsResolved: number;
+  // Replaces this analysis in place, from the commit at the head of the
+  // default branch now.
+  rerun: () => Promise<void>;
 }
 
 const FRAMEWORKS: Record<string, string> = { none: "None detected", nextjs: "Next.js" };
@@ -171,9 +175,17 @@ function RepoView(props: PaneProps) {
   const routeFiles = files.filter((f) => f.role === "route").length;
   return (
     <>
-      <h2 className="px-3 pt-3 font-mono text-[15px] font-semibold tracking-[-0.01em]">{repo.name}</h2>
+      <div className="flex items-baseline gap-2 px-3 pt-3">
+        <h2 className="min-w-0 truncate font-mono text-[15px] font-semibold tracking-[-0.01em]">{repo.name}</h2>
+        <form action={repo.rerun} className="ml-auto shrink-0">
+          <button type="submit" className="text-[11px] text-text-muted hover:text-accent">
+            Re-run
+          </button>
+        </form>
+      </div>
       <Facts
         rows={[
+          ["Commit", <span key="c" className="font-mono">{repo.commit?.slice(0, 7)}</span>],
           ["Framework", FRAMEWORKS[repo.adapter] ?? repo.adapter],
           ["Files", fmt(files.length)],
           ["Imports", `${fmt(repo.importsTotal)}, ${fmt(repo.importsResolved)} to repository files`],
