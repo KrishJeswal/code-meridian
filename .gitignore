@@ -35,9 +35,8 @@ desktop.ini
 .vscode/
 .idea/
 
-# project state (PROJECT, MEMORY, DECISIONS, phases) and specs
+# project state: PROJECT, MEMORY, DECISIONS, phases (each holds its spec)
 /.dev/
-/docs/
 
 # AI tooling: agent instructions, skills, MCP config
 CLAUDE.md
