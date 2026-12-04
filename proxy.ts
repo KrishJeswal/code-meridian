@@ -1,6 +1,9 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
 const isPublic = createRouteMatcher([
+  // The landing page for signed-out visitors; signed in, the same address is
+  // the dashboard. The page itself decides which (app/page.tsx).
+  "/",
   "/sign-in(.*)",
   "/sign-up(.*)",
   // Called by Clerk, not a browser; authenticated by its Svix signature.

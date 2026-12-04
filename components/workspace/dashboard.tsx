@@ -148,7 +148,9 @@ async function AnalysesList() {
   );
 }
 
-export default function DashboardPage() {
+// The signed-in home. `notice` carries an error from /start (a URL pasted
+// into the landing page that couldn't be analysed).
+export function Dashboard({ notice }: { notice: string | null }) {
   return (
     <section className="flex min-h-full flex-col">
       <div className="flex h-11 shrink-0 items-center justify-between gap-6 border-b border-border px-3">
@@ -157,6 +159,11 @@ export default function DashboardPage() {
         </Suspense>
         <AnalyseForm />
       </div>
+      {notice ? (
+        <p role="alert" className="border-b border-border px-3 py-2 text-xs text-text-muted">
+          {notice}
+        </p>
+      ) : null}
       <Suspense
         fallback={<p className="px-3 py-8 text-text-muted">Loading analyses…</p>}
       >

@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { flushTraces } from "@/lib/ai/client";
 import { explainFile, explainFolder, type Explained } from "@/lib/ai/explain";
-import { parseRepoUrl } from "@/lib/pipeline/repo-url";
+import { beginAnalysis } from "@/lib/analysis/begin";
 import { runAnalysis } from "@/lib/pipeline/run";
 import { isStale } from "@/lib/pipeline/stale";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -15,48 +15,13 @@ export interface StartState {
   error: string | null;
 }
 
-const UNIQUE_VIOLATION = "23505";
-
 // Everything here runs as the user: the policies decide which organization
 // the project and analysis land in. Only the run itself, scheduled with
 // after(), writes with the secret key.
 export async function startAnalysis(_prev: StartState, form: FormData): Promise<StartState> {
-  const ref = parseRepoUrl(String(form.get("url") ?? ""));
-  if ("error" in ref) return { error: ref.error };
-  const { orgId, userId } = await auth();
-  if (!orgId || !userId) return { error: "Choose an organization first." };
-  const supabase = await createServerSupabase();
-
-  const findProject = () =>
-    supabase.from("projects").select("id").eq("repo_owner", ref.owner).eq("repo_name", ref.name).maybeSingle();
-  let project = await findProject();
-  if (project.error) return { error: `Looking up the repository failed: ${project.error.message}` };
-  if (!project.data) {
-    const made = await supabase.from("projects").insert({ org_id: orgId, repo_owner: ref.owner, repo_name: ref.name });
-    if (made.error && made.error.code !== UNIQUE_VIOLATION) return { error: `Adding the repository failed: ${made.error.message}` };
-    project = await findProject();
-    if (project.error || !project.data) return { error: `Adding the repository failed: ${project.error?.message ?? "not visible after insert"}` };
-  }
-  const projectId = project.data.id;
-
-  // One analysis per repository: pasting the URL again goes to it.
-  const findAnalysis = () => supabase.from("analyses").select("id").eq("project_id", projectId).maybeSingle();
-  const existing = await findAnalysis();
-  if (existing.error) return { error: `Looking up the analysis failed: ${existing.error.message}` };
-  if (existing.data) redirect(`/analyses/${existing.data.id}`);
-
-  const made = await supabase.from("analyses").insert({ org_id: orgId, project_id: projectId, created_by: userId });
-  if (made.error) {
-    if (made.error.code !== UNIQUE_VIOLATION) return { error: `Starting the analysis failed: ${made.error.message}` };
-    const raced = await findAnalysis();
-    if (raced.data) redirect(`/analyses/${raced.data.id}`);
-    return { error: `Starting the analysis failed: ${raced.error?.message ?? "not visible after insert"}` };
-  }
-  const created = await findAnalysis();
-  if (created.error || !created.data) return { error: `Starting the analysis failed: ${created.error?.message ?? "not visible after insert"}` };
-  const id = created.data.id;
-  after(() => runAnalysis(id, ref));
-  redirect(`/analyses/${id}`);
+  const r = await beginAnalysis(String(form.get("url") ?? ""));
+  if ("error" in r) return r;
+  redirect(`/analyses/${r.id}`);
 }
 
 // Re-running replaces the analysis in place. Allowed once it has finished,
