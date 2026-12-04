@@ -9,6 +9,8 @@ export interface MapFile {
   fanIn: number;
   fanOut: number;
   role: string | null;
+  // Absent means a convention (an adapter) gave the role.
+  roleSource?: "convention" | "model";
   reachedByFramework: boolean;
   lines: number | null;
   parsed: boolean;

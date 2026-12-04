@@ -14,10 +14,16 @@ import { formatShare, type CoverageSummary } from "@/lib/map/coverage";
 import { gapGroups, type MapRoute, type MapRouteGap } from "@/lib/map/routes";
 import type { Hover, MapModel, Selection } from "@/lib/map/view";
 import { FRAMEWORK_NAMES, NO_ROUTES, roleLabel } from "@/lib/taxonomy";
+import { ExplanationView, explainKey, type ExplainState } from "./explanation";
 
 export type Tab = "structure" | "explanation";
 
 export interface RepoInfo {
+  analysisId: string;
+  // What tracing is doing, shown so an absent key never looks like a
+  // working setup with no traffic.
+  tracing: string;
+  classifyNote: string | null;
   name: string;
   commit: string | null;
   adapter: string;
@@ -38,6 +44,8 @@ interface PaneProps {
   routes: MapRoute[];
   routeGaps: MapRouteGap[];
   coverage: CoverageSummary;
+  explanations: ReadonlyMap<string, ExplainState>;
+  onExplain: () => void;
   selection: Selection;
   hover: Hover;
   tab: Tab;
@@ -69,19 +77,27 @@ export function Pane(props: PaneProps) {
         ))}
       </div>
       <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto">
-        {tab === "structure" ? <Structure {...props} /> : <Explanation selection={props.selection} />}
+        {tab === "structure" ? (
+          <Structure {...props} />
+        ) : (
+          <ExplanationView
+            model={props.model}
+            selection={props.selection}
+            hover={props.hover}
+            state={(() => {
+              const k = explainKey(props.selection);
+              return k ? props.explanations.get(k) : undefined;
+            })()}
+            commit={props.repo.commit}
+            tracing={props.repo.tracing}
+            rerun={props.repo.rerun}
+            onExplain={props.onExplain}
+            onSelectFile={props.onSelectFile}
+            onHover={props.onHover}
+          />
+        )}
       </div>
     </aside>
-  );
-}
-
-function Explanation({ selection }: { selection: Selection }) {
-  return (
-    <p className="px-3 py-4 text-text-muted">
-      {selection === null
-        ? "Explanations aren't generated yet."
-        : `No explanation for this ${selection.kind} yet. Explanations aren't generated in this version.`}
-    </p>
   );
 }
 
@@ -292,7 +308,8 @@ function RepoView(props: PaneProps) {
               </span>
             ),
           ],
-          ["Unidentified", `${nFiles(s.unclassified)} no convention could identify`],
+          ["Unidentified", `${nFiles(s.unclassified)} neither a convention nor the model identified`],
+          ...(repo.classifyNote ? [["Model labels", <span key="cn" className="text-text-muted">{repo.classifyNote}</span>] as [string, ReactNode]] : []),
         ]}
       />
       <RoutesSection {...props} />
@@ -397,7 +414,7 @@ function FileView(props: PaneProps & { path: string }) {
       <h2 className="px-3 pt-3 font-mono text-xs font-medium break-all">{file.path}</h2>
       <Facts
         rows={[
-          ["Kind", roleLabel(props.repo.adapter, file.role)],
+          ["Kind", roleLabel(props.repo.adapter, file.role, file.roleSource)],
           ["Length", file.lines === null ? "Not text" : `${fmt(file.lines)} lines`],
           ...(file.parsed ? [] : [["Parsed", `No: ${file.skipReason ?? "skipped"}`] as [string, ReactNode]]),
           ["Imports", nFiles(imports.length)],

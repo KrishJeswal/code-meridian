@@ -10,7 +10,7 @@ import { dedupeEdges, type ResolvedImport } from "@/parser/graph";
 // back short.
 const PAGE = 1000;
 
-async function all<T>(what: string, page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+export async function all<T>(what: string, page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await page(from, from + PAGE - 1);
@@ -22,7 +22,7 @@ async function all<T>(what: string, page: (from: number, to: number) => PromiseL
 
 // One-to-one embeds come back as an object or a single-element array
 // depending on how PostgREST reads the foreign key.
-function one<T>(v: T | T[] | null): T | null {
+export function one<T>(v: T | T[] | null): T | null {
   return Array.isArray(v) ? (v[0] ?? null) : v;
 }
 
@@ -40,7 +40,7 @@ export async function loadMap(supabase: SupabaseClient<Database>, analysisId: st
   const fileRows = await all("files", (from, to) =>
     supabase
       .from("files")
-      .select("id, path, module, lines, parsed, skip_reason, reached_by_framework, file_roles (role), insights (fan_in, fan_out)")
+      .select("id, path, module, lines, parsed, skip_reason, reached_by_framework, file_roles (role, source), insights (fan_in, fan_out)")
       .eq("analysis_id", analysisId)
       .order("path")
       .range(from, to),
@@ -76,6 +76,7 @@ export async function loadMap(supabase: SupabaseClient<Database>, analysisId: st
       fanIn: fans.fan_in,
       fanOut: fans.fan_out,
       role: one(f.file_roles)?.role ?? null,
+      roleSource: one(f.file_roles)?.source,
       reachedByFramework: f.reached_by_framework,
       lines: f.lines,
       parsed: f.parsed,

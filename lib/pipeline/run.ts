@@ -2,7 +2,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { classify } from "@/lib/ai/classify";
+import { MODEL } from "@/lib/ai/client";
+import type { ClassifyItem } from "@/lib/ai/prompts";
 import { reach } from "@/lib/map/reach";
+import { FRAMEWORK_NAMES } from "@/lib/taxonomy";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
 import type { ParseResult } from "@/parser/contract";
@@ -64,7 +68,7 @@ export async function runAnalysis(analysisId: string, ref: RepoRef): Promise<voi
     await ok("Clearing the previous result", db.from("files").delete().eq("analysis_id", analysisId));
 
     const { sha, branch } = await locate(ref);
-    await move("fetching", `Downloading ${branch} at ${sha.slice(0, 7)}`, { commit_sha: sha });
+    await move("fetching", `Downloading ${branch} at ${sha.slice(0, 7)}`, { commit_sha: sha, branch });
     dir = await mkdtemp(path.join(tmpdir(), "meridian-"));
     const bytes = await downloadArchive(ref, sha, dir);
 
@@ -84,7 +88,14 @@ export async function runAnalysis(analysisId: string, ref: RepoRef): Promise<voi
       "storing",
       `Storing ${result.files.length.toLocaleString("en-US")} files, ${result.coverage.imports.total.toLocaleString("en-US")} imports and ${result.routes.length.toLocaleString("en-US")} routes`,
     );
-    await store(db, analysisId, orgId, result);
+    const ids = await store(db, analysisId, orgId, result);
+
+    const unidentified = result.files.filter((f) => f.parsed && f.role === null);
+    let classifyNote = "Every parsed file was identified by convention; nothing for the model to label.";
+    if (unidentified.length > 0) {
+      await move("classifying", `Labelling ${unidentified.length.toLocaleString("en-US")} files no convention identified`);
+      classifyNote = await labelUnidentified(db, analysisId, orgId, result, unidentified, ids);
+    }
 
     const c = result.coverage;
     await ok(
@@ -102,6 +113,7 @@ export async function runAnalysis(analysisId: string, ref: RepoRef): Promise<voi
           files_parsed: c.files.parsed,
           files_skipped: c.files.skipped,
           imports_total: c.imports.total,
+          classify_note: classifyNote,
         })
         .eq("id", analysisId),
     );
@@ -124,7 +136,44 @@ async function insertAll<T>(what: string, rows: T[], insert: (batch: T[]) => Pro
   for (let i = 0; i < rows.length; i += BATCH) await ok(what, insert(rows.slice(i, i + BATCH)));
 }
 
-async function store(db: Db, analysisId: string, orgId: string, r: ParseResult): Promise<void> {
+// Never fails the run: a model that's down or out of quota leaves files
+// unidentified, and the note says why.
+async function labelUnidentified(
+  db: Db,
+  analysisId: string,
+  orgId: string,
+  r: ParseResult,
+  files: ParseResult["files"],
+  ids: ReadonlyMap<string, string>,
+): Promise<string> {
+  const outs = new Map<string, string[]>();
+  const ins = new Map<string, string[]>();
+  for (const e of r.edges) {
+    outs.set(e.source, [...(outs.get(e.source) ?? []), e.target]);
+    ins.set(e.target, [...(ins.get(e.target) ?? []), e.source]);
+  }
+  const items: ClassifyItem[] = files.map((f) => ({
+    path: f.path,
+    sha256: f.sha256,
+    exports: f.exports,
+    imports: outs.get(f.path) ?? [],
+    importedBy: ins.get(f.path) ?? [],
+  }));
+  const framework = r.adapter === "none" ? "TypeScript/JavaScript" : (FRAMEWORK_NAMES[r.adapter] ?? r.adapter);
+  try {
+    const { labels, note } = await classify(db, orgId, framework, items);
+    const rows = [...labels].flatMap(([path, role]) => {
+      const fileId = ids.get(path);
+      return fileId ? [{ org_id: orgId, analysis_id: analysisId, file_id: fileId, role, source: "model" as const, model: MODEL }] : [];
+    });
+    await insertAll("Storing model roles", rows, (b) => db.from("file_roles").insert(b));
+    return note;
+  } catch (e) {
+    return `Not labelled: ${e instanceof Error ? e.message : String(e)}`;
+  }
+}
+
+async function store(db: Db, analysisId: string, orgId: string, r: ParseResult): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
   for (let i = 0; i < r.files.length; i += BATCH) {
     const batch = r.files.slice(i, i + BATCH).map((f) => ({
@@ -204,4 +253,5 @@ async function store(db: Db, analysisId: string, orgId: string, r: ParseResult):
     blast_radius: reach(r.edges, f.path, "dependents", 2).levels.flat().length,
   }));
   await insertAll("Storing fan counts", insights, (b) => db.from("insights").insert(b));
+  return ids;
 }

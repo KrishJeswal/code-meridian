@@ -4,6 +4,8 @@ import { auth } from "@clerk/nextjs/server";
 import { refresh } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
+import { flushTraces } from "@/lib/ai/client";
+import { explainFile, explainFolder, type Explained } from "@/lib/ai/explain";
 import { parseRepoUrl } from "@/lib/pipeline/repo-url";
 import { runAnalysis } from "@/lib/pipeline/run";
 import { isStale } from "@/lib/pipeline/stale";
@@ -111,4 +113,27 @@ export async function deleteRepository(projectId: string): Promise<DeleteState> 
   // The dashboard is dynamic, not cached: rerunning its render is enough.
   refresh();
   return { error: null };
+}
+
+export type ExplainTarget = { kind: "file"; path: string } | { kind: "folder"; label: string; paths: string[] };
+export type ExplainResult = ({ ok: true } & Explained) | { ok: false; error: string };
+
+// Runs as the user: the policy decides which analysis and cache rows they
+// can read, and the cache row is written into their organization.
+export async function explain(analysisId: string, target: ExplainTarget): Promise<ExplainResult> {
+  const { orgId } = await auth();
+  if (!orgId) return { ok: false, error: "Choose an organization first." };
+  const supabase = await createServerSupabase();
+  // Traces are delivered after the response, so the reader never waits on
+  // LangSmith.
+  after(flushTraces);
+  try {
+    const r =
+      target.kind === "file"
+        ? await explainFile(supabase, orgId, analysisId, target.path)
+        : await explainFolder(supabase, orgId, analysisId, target.label, target.paths);
+    return { ok: true, ...r };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
 }

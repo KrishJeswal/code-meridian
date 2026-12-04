@@ -86,13 +86,30 @@ export const NO_ROUTES: Record<string, string> = {
   none: "No framework detected, so no routes are read.",
 };
 
+// Roles the model may give a file no convention identified, shown as their
+// own group so convention's counts stay exact. Never a routable role.
+export const MODEL_CATEGORIES: readonly Category[] = [
+  { role: "service", label: "Services", one: "Service" },
+  { role: "repository", label: "Repositories", one: "Repository" },
+  { role: "model", label: "Models", one: "Model" },
+  { role: "util", label: "Utilities", one: "Utility" },
+  { role: "config", label: "Config", one: "Config file" },
+  { role: "component", label: "Components", one: "Component" },
+  { role: "hook", label: "Hooks", one: "Hook" },
+];
+
+export const MODEL_KEY = "model:";
+
 export const UNCLASSIFIED = "Unclassified";
 
 export interface RailRow {
-  // null for files no convention identified.
+  // The filter key: a convention role, `model:<role>`, or null for files
+  // nothing identified.
   role: string | null;
   label: string;
   count: number;
+  // Set on the first model row, so the rail can head the group.
+  group?: "model";
 }
 
 // Every category of the framework, in its fixed place, even at zero. A
@@ -102,16 +119,27 @@ export interface RailRow {
 export function railRows(adapter: string, roles: readonly (string | null)[]): RailRow[] {
   const counts = new Map<string | null, number>();
   for (const r of roles) counts.set(r, (counts.get(r) ?? 0) + 1);
+  const modelRows: RailRow[] = MODEL_CATEGORIES.map((c, i) => ({
+    role: MODEL_KEY + c.role,
+    label: c.label,
+    count: counts.get(MODEL_KEY + c.role) ?? 0,
+    ...(i === 0 ? { group: "model" as const } : {}),
+  }));
+  for (const c of MODEL_CATEGORIES) counts.delete(MODEL_KEY + c.role);
+  const anyModel = modelRows.some((r) => r.count > 0);
   const known = CATEGORIES[adapter] ?? PLUMBING;
   const rows: RailRow[] = known.map((c) => ({ role: c.role, label: c.label, count: counts.get(c.role) ?? 0 }));
   const listed = new Set(known.map((c) => c.role));
   const extra = [...counts.keys()].filter((r): r is string => r !== null && !listed.has(r)).sort();
   for (const r of extra) rows.push({ role: r, label: r, count: counts.get(r) ?? 0 });
+  // The model group appears only once something was labelled by the model.
+  if (anyModel) rows.push(...modelRows);
   rows.push({ role: null, label: UNCLASSIFIED, count: counts.get(null) ?? 0 });
   return rows;
 }
 
-export function roleLabel(adapter: string, role: string | null): string {
+export function roleLabel(adapter: string, role: string | null, source?: "convention" | "model"): string {
   if (role === null) return UNCLASSIFIED;
+  if (source === "model") return `${MODEL_CATEGORIES.find((c) => c.role === role)?.one ?? role} (labelled by the model)`;
   return (CATEGORIES[adapter] ?? PLUMBING).find((c) => c.role === role)?.one ?? role;
 }

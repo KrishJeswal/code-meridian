@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Progress } from "@/components/analysis/progress";
 import { MapWorkspace } from "@/components/map/workspace";
+import { tracingStatus } from "@/lib/ai/client";
 import { loadMap } from "@/lib/analysis/load";
 import { isStaleNow } from "@/lib/pipeline/stale";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -17,7 +18,7 @@ async function Analysis({ params }: { params: Promise<{ id: string }> }) {
   // return it, so it's a 404 like one that never existed.
   const { data: a, error } = await supabase
     .from("analyses")
-    .select("id, status, stage, stage_message, stage_at, error, created_at, commit_sha, adapter, imports_total, project:projects (repo_owner, repo_name)")
+    .select("id, status, stage, stage_message, stage_at, error, created_at, commit_sha, adapter, imports_total, classify_note, project:projects (repo_owner, repo_name)")
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(`Loading the analysis failed: ${error.message}`);
@@ -50,6 +51,9 @@ async function Analysis({ params }: { params: Promise<{ id: string }> }) {
       routes={map.routes}
       routeGaps={map.routeGaps}
       repo={{
+        analysisId: a.id,
+        tracing: tracingStatus(),
+        classifyNote: a.classify_note,
         name: repo,
         commit: a.commit_sha,
         adapter: a.adapter,

@@ -18,6 +18,7 @@ export const STAGES = [
   { stage: "selecting", label: "Select" },
   { stage: "parsing", label: "Parse" },
   { stage: "storing", label: "Store" },
+  { stage: "classifying", label: "Classify" },
 ] as const;
 
 export type Stage = (typeof STAGES)[number]["stage"];

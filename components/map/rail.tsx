@@ -1,11 +1,12 @@
 "use client";
 
 import { useMemo } from "react";
-import { FRAMEWORK_NAMES, UNCLASSIFIED, railRows } from "@/lib/taxonomy";
+import { FRAMEWORK_NAMES, MODEL_KEY, UNCLASSIFIED, railRows } from "@/lib/taxonomy";
 import type { MapFile } from "@/lib/map/view";
 
 export function categoryOf(file: MapFile): string {
-  return file.role ?? UNCLASSIFIED;
+  if (file.role === null) return UNCLASSIFIED;
+  return file.roleSource === "model" ? MODEL_KEY + file.role : file.role;
 }
 
 // The framework's categories in their fixed reading order, zero counts
@@ -22,7 +23,10 @@ export function Rail({
   category: string | null;
   onCategory: (category: string | null) => void;
 }) {
-  const rows = useMemo(() => railRows(adapter, files.map((f) => f.role)), [adapter, files]);
+  const rows = useMemo(
+    () => railRows(adapter, files.map((f) => (f.role === null ? null : categoryOf(f)))),
+    [adapter, files],
+  );
 
   return (
     <nav aria-label="File categories" className="flex flex-col overflow-y-auto border-r border-border bg-surface-raised">
@@ -37,6 +41,9 @@ export function Rail({
           const empty = row.count === 0;
           return (
             <li key={key}>
+              {row.group === "model" ? (
+                <h3 className="mt-2 border-t border-border px-3 pt-2 pb-1 text-[11px] text-text-muted">Labelled by the model</h3>
+              ) : null}
               <button
                 type="button"
                 aria-pressed={on}

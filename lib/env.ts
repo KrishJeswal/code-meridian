@@ -18,6 +18,7 @@ const serverOnly = [
   "CLERK_SECRET_KEY",
   "CLERK_WEBHOOK_SIGNING_SECRET",
   "SUPABASE_SECRET_KEY",
+  "GEMINI_API_KEY",
 ] as const;
 
 // Called from next.config.ts, which runs before dev, build and start, so a
@@ -44,6 +45,21 @@ export function supabaseEnv(): { url: string; publishableKey: string } {
     throw new Error("Supabase environment variables are missing");
   }
   return { url, publishableKey };
+}
+
+export function geminiApiKey(): string {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key?.trim()) throw new Error("GEMINI_API_KEY is missing");
+  return key;
+}
+
+// Tracing is optional: calls work without it. What's missing is reported
+// instead of failing, so an absent key never looks like a quiet, working
+// setup.
+export function tracingEnv(): { enabled: true; project: string } | { enabled: false; reason: string } {
+  if (!process.env.LANGSMITH_API_KEY?.trim()) return { enabled: false, reason: "LANGSMITH_API_KEY isn't set" };
+  if (process.env.LANGSMITH_TRACING !== "true") return { enabled: false, reason: "LANGSMITH_TRACING isn't \"true\"" };
+  return { enabled: true, project: process.env.LANGSMITH_PROJECT?.trim() || "default" };
 }
 
 export function supabaseSecretKey(): string {

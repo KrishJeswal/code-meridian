@@ -84,3 +84,25 @@ export async function downloadArchive(ref: RepoRef, sha: string, dest: string): 
   if (code !== 0) throw new FetchError(`Unpacking the archive failed (tar exit ${code}): ${stderr.trim().slice(0, 300)}`);
   return bytes;
 }
+
+// A file's raw bytes at a commit or branch, from GitHub's raw host (not the
+// rate-limited API). Null when it isn't there.
+export async function rawFile(ref: RepoRef, at: string, file: string): Promise<Buffer | null> {
+  const path = file.split("/").map(encodeURIComponent).join("/");
+  const res = await fetch(`https://raw.githubusercontent.com/${ref.owner}/${ref.name}/${encodeURIComponent(at)}/${path}`, { headers: { "User-Agent": HEADERS["User-Agent"] } });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new FetchError(`Fetching ${file} from GitHub failed: ${res.status} ${res.statusText}.`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
+// The head of a branch, asked of the API at most once a minute per
+// repository, since anonymous calls are 60 an hour.
+const heads = new Map<string, { at: number; head: Located }>();
+export async function currentHead(ref: RepoRef): Promise<Located> {
+  const key = `${ref.owner}/${ref.name}`;
+  const hit = heads.get(key);
+  if (hit && Date.now() - hit.at < 60_000) return hit.head;
+  const head = await locate(ref);
+  heads.set(key, { at: Date.now(), head });
+  return head;
+}

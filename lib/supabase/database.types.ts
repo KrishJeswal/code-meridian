@@ -17,6 +17,8 @@ export type Database = {
       analyses: {
         Row: {
           adapter: string | null
+          branch: string | null
+          classify_note: string | null
           commit_sha: string | null
           created_at: string
           created_by: string
@@ -38,6 +40,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           adapter?: string | null
+          branch?: string | null
+          classify_note?: string | null
           commit_sha?: string | null
           created_at?: string
           created_by: string
@@ -58,6 +62,8 @@ export type Database = {
         }
         Update: {
           adapter?: string | null
+          branch?: string | null
+          classify_note?: string | null
           commit_sha?: string | null
           created_at?: string
           created_by?: string
@@ -537,7 +543,12 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
-      analysis_stage: "fetching" | "selecting" | "parsing" | "storing"
+      analysis_stage:
+        | "fetching"
+        | "selecting"
+        | "parsing"
+        | "storing"
+        | "classifying"
       analysis_status: "queued" | "running" | "complete" | "failed"
       edge_kind: "import" | "reexport" | "dynamic" | "require"
       file_role_source: "convention" | "model"
@@ -668,7 +679,13 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      analysis_stage: ["fetching", "selecting", "parsing", "storing"],
+      analysis_stage: [
+        "fetching",
+        "selecting",
+        "parsing",
+        "storing",
+        "classifying",
+      ],
       analysis_status: ["queued", "running", "complete", "failed"],
       edge_kind: ["import", "reexport", "dynamic", "require"],
       file_role_source: ["convention", "model"],
