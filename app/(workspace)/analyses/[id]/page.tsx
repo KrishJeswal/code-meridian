@@ -47,6 +47,8 @@ async function Analysis({ params }: { params: Promise<{ id: string }> }) {
       files={map.files}
       edges={map.edges}
       coverage={map.coverage}
+      routes={map.routes}
+      routeGaps={map.routeGaps}
       repo={{
         name: repo,
         commit: a.commit_sha,

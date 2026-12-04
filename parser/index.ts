@@ -1,6 +1,6 @@
 import path from "node:path";
 import { Project, ts } from "ts-morph";
-import { selectAdapter, type FrameworkAdapter } from "./adapter";
+import { selectAdapter, type FrameworkAdapter, type SourceFile } from "./adapter";
 import {
   SCHEMA_VERSION,
   type Coverage,
@@ -12,16 +12,14 @@ import {
 } from "./contract";
 import { dedupeEdges, fanCounts, type ResolvedImport } from "./graph";
 import { extractImports } from "./imports";
-import { nextjsAdapter } from "./nextjs";
 import { Resolver } from "./resolve";
 import { walkRepository, type WalkResult, type WalkedFile } from "./walk";
 
+// The adapters are passed in, in detection order, so the parser core names
+// no framework. The list lives in parser/adapters.
 export interface ParseOptions {
-  adapters?: readonly FrameworkAdapter[];
+  adapters: readonly FrameworkAdapter[];
 }
-
-// First to detect wins; none detecting falls back to labelling nothing.
-export const DEFAULT_ADAPTERS: readonly FrameworkAdapter[] = [nextjsAdapter];
 
 const EXAMPLES_PER_REASON = 10;
 
@@ -44,13 +42,13 @@ export function selectFiles(rootPath: string): Selection {
   return { root, walk: walkRepository(root) };
 }
 
-export function parseRepository(rootPath: string, options: ParseOptions = {}): ParseResult {
+export function parseRepository(rootPath: string, options: ParseOptions): ParseResult {
   return parseSelection(selectFiles(rootPath), options);
 }
 
-export function parseSelection({ root, walk }: Selection, options: ParseOptions = {}): ParseResult {
+export function parseSelection({ root, walk }: Selection, options: ParseOptions): ParseResult {
   const filePaths = walk.files.map((f) => f.path);
-  const adapter = selectAdapter(options.adapters ?? DEFAULT_ADAPTERS, {
+  const adapter = selectAdapter(options.adapters, {
     root,
     files: filePaths,
     packageJsonPaths: walk.packageJsonPaths,
@@ -108,10 +106,17 @@ export function parseSelection({ root, walk }: Selection, options: ParseOptions 
   const edges = dedupeEdges(resolved);
   const fans = fanCounts(filePaths, edges);
 
-  const files: FileRecord[] = walk.files.map((f) => {
+  const parsedSources: SourceFile[] = walk.files.map((f) => ({
+    path: f.path,
+    source: skips.has(f) ? null : (sources.get(f) ?? null),
+  }));
+  const { routes, gaps: routeGaps } = adapter.routes(parsedSources);
+
+  const files: FileRecord[] = parsedSources.map((sf, k) => {
+    const f = walk.files[k];
     const skip = skips.get(f);
     const fan = fans.get(f.path) ?? { fanIn: 0, fanOut: 0 };
-    const label = adapter.label(f.path);
+    const label = adapter.label(sf);
     return {
       path: f.path,
       module: f.module,
@@ -139,6 +144,8 @@ export function parseSelection({ root, walk }: Selection, options: ParseOptions 
     files,
     imports,
     edges,
+    routes,
+    routeGaps,
     coverage: summarise(files, imports),
   };
 }

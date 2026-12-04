@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ParseResult } from "./contract";
+import { ADAPTERS } from "./adapters";
 import { parseRepository } from "./index";
 import { invariantViolations, readParseResult } from "./read";
 
@@ -50,6 +51,12 @@ function print(r: ParseResult): void {
   }
 
   log("");
+  log(`routes      ${r.routes.length} recovered, ${r.routeGaps.length} declarations without an exact method and path`);
+  for (const rt of r.routes.slice(0, LIST_LIMIT)) log(`  ${rt.method.padEnd(7)} ${rt.path}  ${rt.file}:${rt.line}`);
+  if (r.routes.length > LIST_LIMIT) log(`  … ${r.routes.length - LIST_LIMIT} more in the output file`);
+  for (const g of r.routeGaps.slice(0, LIST_LIMIT)) log(`  not shown  ${g.file}:${g.line}  ${g.reason}: ${g.detail}`);
+
+  log("");
   log("highest fan-in");
   for (const f of [...r.files].sort((a, b) => b.fanIn - a.fanIn).slice(0, 8)) {
     if (f.fanIn > 0) log(`  ${String(f.fanIn).padStart(4)}  ${f.path}`);
@@ -75,7 +82,7 @@ function main(argv: string[]): number {
   const dir = positional[0];
 
   const started = performance.now();
-  const r = parseRepository(dir);
+  const r = parseRepository(dir, { adapters: ADAPTERS });
   const ms = Math.round(performance.now() - started);
   print(r);
   console.log(`\nparsed in ${ms} ms`);

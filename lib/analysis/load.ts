@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { coverageSummary, type CoverageSummary } from "@/lib/map/coverage";
+import { sortRoutes, type MapRoute, type MapRouteGap } from "@/lib/map/routes";
 import type { MapEdge, MapFile } from "@/lib/map/view";
 import type { Database } from "@/lib/supabase/database.types";
 import { dedupeEdges, type ResolvedImport } from "@/parser/graph";
@@ -29,6 +30,8 @@ export interface LoadedMap {
   files: MapFile[];
   edges: MapEdge[];
   coverage: CoverageSummary;
+  routes: MapRoute[];
+  routeGaps: MapRouteGap[];
 }
 
 // Rows are whatever the policy returns for this analysis; the filter on
@@ -51,7 +54,19 @@ export async function loadMap(supabase: SupabaseClient<Database>, analysisId: st
       .range(from, to),
   );
 
+  const routeRows = await all("routes", (from, to) =>
+    supabase.from("routes").select("id, file_id, method, path, line").eq("analysis_id", analysisId).order("id").range(from, to),
+  );
+  const gapRows = await all("route gaps", (from, to) =>
+    supabase.from("route_gaps").select("id, file_id, line, reason, detail").eq("analysis_id", analysisId).order("id").range(from, to),
+  );
+
   const pathOf = new Map(fileRows.map((f) => [f.id, f.path]));
+  const fileOf = (id: string): string => {
+    const p = pathOf.get(id);
+    if (p === undefined) throw new Error("A stored route names a file that wasn't returned");
+    return p;
+  };
   const files: MapFile[] = fileRows.map((f) => {
     const fans = one(f.insights);
     if (!fans) throw new Error(`${f.path} has no stored fan counts`);
@@ -81,6 +96,8 @@ export async function loadMap(supabase: SupabaseClient<Database>, analysisId: st
   return {
     files,
     edges,
+    routes: sortRoutes(routeRows.map((r) => ({ file: fileOf(r.file_id), method: r.method, path: r.path, line: r.line }))),
+    routeGaps: gapRows.map((g) => ({ file: fileOf(g.file_id), line: g.line, reason: g.reason, detail: g.detail })),
     coverage: coverageSummary(
       edgeRows.map((e) => ({ unresolvedReason: e.unresolved_reason })),
       files,

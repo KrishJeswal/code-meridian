@@ -1,7 +1,8 @@
 import { unimported as unimportedFiles } from "./insights";
 import type { MapEdge, MapFile, MapModel } from "./view";
 
-export const UNCLASSIFIED = "Unclassified";
+import { UNCLASSIFIED } from "../taxonomy";
+export { UNCLASSIFIED };
 export const TOP = 10;
 
 export interface Ranked {

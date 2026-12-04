@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import type { ParseResult } from "../../parser/contract";
+import { ADAPTERS } from "../../parser/adapters";
 import { parseRepository } from "../../parser/index";
 import { fold, foldAt } from "./fold";
 import { shortestUniqueLabels } from "./labels";
@@ -48,7 +49,7 @@ function sampleRepo(): ParseResult {
   put("app/api/x/route.ts", `import "@/lib/l0";\n`);
   put("scripts/seed.ts", `import "@/lib/utils";\n`);
   put("scripts/report.ts", `import "@/hooks/h1";\n`);
-  return parseRepository(root);
+  return parseRepository(root, { adapters: ADAPTERS });
 }
 
 const files = (paths: string[]) =>

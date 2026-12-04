@@ -30,6 +30,15 @@ export function invariantViolations(r: ParseResult): string[] {
   for (const e of r.edges) {
     if (!paths.has(e.source) || !paths.has(e.target)) out.push(`edge ${e.source} -> ${e.target} names a missing file`);
   }
+  const parsed = new Set(r.files.filter((f) => f.parsed).map((f) => f.path));
+  const seen = new Set<string>();
+  for (const route of r.routes) {
+    if (!parsed.has(route.file)) out.push(`route ${route.method} ${route.path} names a file that wasn't parsed: ${route.file}`);
+    const key = `${route.file} ${route.method} ${route.path}`;
+    if (seen.has(key)) out.push(`route listed twice: ${key}`);
+    seen.add(key);
+  }
+  for (const g of r.routeGaps) if (!paths.has(g.file)) out.push(`route gap names a missing file: ${g.file}`);
   return out;
 }
 

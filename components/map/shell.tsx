@@ -12,6 +12,7 @@ import {
   type Selection,
 } from "@/lib/map/view";
 import type { CoverageSummary } from "@/lib/map/coverage";
+import type { MapRoute, MapRouteGap } from "@/lib/map/routes";
 import { Canvas } from "./canvas";
 import { CoverageBanner } from "./coverage-banner";
 import { Pane, type RepoInfo, type Tab } from "./pane";
@@ -25,11 +26,15 @@ export function MapShell({
   edges,
   repo,
   coverage,
+  routes,
+  routeGaps,
 }: {
   files: MapFile[];
   edges: MapEdge[];
   repo: RepoInfo;
   coverage: CoverageSummary;
+  routes: MapRoute[];
+  routeGaps: MapRouteGap[];
 }) {
   const model = useMemo(() => buildModel(files, edges), [files, edges]);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
@@ -125,7 +130,7 @@ export function MapShell({
 
   return (
     <div className="grid h-full grid-cols-[13rem_minmax(0,1fr)_20rem]">
-      <Rail files={files} category={category} onCategory={setCategory} />
+      <Rail files={files} adapter={repo.adapter} category={category} onCategory={setCategory} />
       <div className="flex min-h-0 min-w-0 flex-col">
         <CoverageBanner coverage={coverage} open={coverageOpen} onOpen={setCoverageOpen} />
         <div className="grid min-h-0 flex-1">
@@ -149,6 +154,8 @@ export function MapShell({
       <Pane
         model={model}
         repo={repo}
+        routes={routes}
+        routeGaps={routeGaps}
         selection={selection}
         hover={hover}
         tab={tab}

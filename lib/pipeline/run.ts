@@ -6,6 +6,7 @@ import { reach } from "@/lib/map/reach";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
 import type { ParseResult } from "@/parser/contract";
+import { ADAPTERS } from "@/parser/adapters";
 import { parseSelection, selectFiles } from "@/parser/index";
 import { invariantViolations } from "@/parser/read";
 import { downloadArchive, locate } from "./github";
@@ -75,13 +76,13 @@ export async function runAnalysis(analysisId: string, ref: RepoRef): Promise<voi
     // Written and awaited before parsing starts: the parse is synchronous
     // and holds the process until it finishes.
     await move("parsing", `Parsing ${found.toLocaleString("en-US")} source files`);
-    const result = parseSelection(selection);
+    const result = parseSelection(selection, { adapters: ADAPTERS });
     const violations = invariantViolations(result);
     if (violations.length > 0) throw new RunError(`The parse result is inconsistent: ${violations.slice(0, 3).join("; ")}`);
 
     await move(
       "storing",
-      `Storing ${result.files.length.toLocaleString("en-US")} files and ${result.coverage.imports.total.toLocaleString("en-US")} imports`,
+      `Storing ${result.files.length.toLocaleString("en-US")} files, ${result.coverage.imports.total.toLocaleString("en-US")} imports and ${result.routes.length.toLocaleString("en-US")} routes`,
     );
     await store(db, analysisId, orgId, result);
 
@@ -172,6 +173,25 @@ async function store(db: Db, analysisId: string, orgId: string, r: ParseResult):
       : [{ org_id: orgId, analysis_id: analysisId, file_id: id(f.path), role: f.role, source: "convention" as const }],
   );
   await insertAll("Storing roles", roles, (b) => db.from("file_roles").insert(b));
+
+  const routes = r.routes.map((x) => ({
+    org_id: orgId,
+    analysis_id: analysisId,
+    file_id: id(x.file),
+    method: x.method,
+    path: x.path,
+    line: x.line,
+  }));
+  await insertAll("Storing routes", routes, (b) => db.from("routes").insert(b));
+  const gaps = r.routeGaps.map((g) => ({
+    org_id: orgId,
+    analysis_id: analysisId,
+    file_id: id(g.file),
+    line: g.line,
+    reason: g.reason,
+    detail: g.detail,
+  }));
+  await insertAll("Storing route gaps", gaps, (b) => db.from("route_gaps").insert(b));
 
   const insights = r.files.map((f) => ({
     org_id: orgId,

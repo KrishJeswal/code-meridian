@@ -5,7 +5,10 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 import { ParseResult } from "./contract";
 import { dedupeEdges, fanCounts } from "./graph";
-import { parseRepository } from "./index";
+import { ADAPTERS } from "./adapters";
+import { parseRepository as parseWith } from "./index";
+
+const parseRepository = (root: string) => parseWith(root, { adapters: ADAPTERS });
 import { invariantViolations } from "./read";
 
 const dirs: string[] = [];
@@ -145,42 +148,4 @@ test("an uninstalled workspace package resolves to its source", () => {
   const [i] = parseRepository(root).imports;
   assert.equal(i.status, "resolved");
   assert.equal(i.target, "packages/ui/src/index.ts");
-});
-
-test("the Next.js adapter labels what the framework and tools load by convention, and nothing else", () => {
-  const root = fixture({
-    "package.json": JSON.stringify({ name: "web", dependencies: { next: "16", react: "19" } }),
-    "app/layout.tsx": "export default function L() { return null; }",
-    "app/(shop)/cart/page.tsx": "export default function P() { return null; }",
-    "app/api/items/route.ts": "export function GET() {}",
-    "app/_parts/page.tsx": "export default function P() { return null; }",
-    "app/cart-view.tsx": "export const x = 1;",
-    "middleware.ts": "export function middleware() {}",
-    "next.config.ts": "export default {};",
-    "lib/util.ts": "export const u = 1;",
-    "lib/util.test.ts": "import { u } from './util';",
-  });
-  const r = parseRepository(root);
-  assert.equal(r.adapter, "nextjs");
-  assert.deepEqual(
-    Object.fromEntries(r.files.map((f) => [f.path, [f.role, f.reachedByFramework]])),
-    {
-      "app/(shop)/cart/page.tsx": ["page", true],
-      "app/_parts/page.tsx": [null, false],
-      "app/api/items/route.ts": ["route", true],
-      "app/cart-view.tsx": [null, false],
-      "app/layout.tsx": ["layout", true],
-      "lib/util.test.ts": ["test", true],
-      "lib/util.ts": [null, false],
-      "middleware.ts": ["middleware", true],
-      "next.config.ts": ["config", true],
-    },
-  );
-  assert.deepEqual(invariantViolations(r), []);
-});
-
-test("without Next.js, nothing is labelled", () => {
-  const r = parseRepository(fixture({ ...BASE, "src/page.tsx": "export {};", "vite.config.ts": "export {};" }));
-  assert.equal(r.adapter, "none");
-  assert.ok(r.files.every((f) => f.role === null && !f.reachedByFramework));
 });

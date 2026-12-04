@@ -1,17 +1,18 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { INSIGHT_TEXT, insights, type Cycle } from "@/lib/map/insights";
 import { DEFAULT_DEPTH, reach, type Direction } from "@/lib/map/reach";
 import {
-  UNCLASSIFIED,
   fileDetail,
   folderDetail,
   repoSummary,
   type Neighbour,
   type Ranked,
 } from "@/lib/map/summary";
+import { gapGroups, type MapRoute, type MapRouteGap } from "@/lib/map/routes";
 import type { Hover, MapModel, Selection } from "@/lib/map/view";
+import { FRAMEWORK_NAMES, roleLabel } from "@/lib/taxonomy";
 
 export type Tab = "structure" | "explanation";
 
@@ -26,7 +27,6 @@ export interface RepoInfo {
   rerun: () => Promise<void>;
 }
 
-const FRAMEWORKS: Record<string, string> = { none: "None detected", nextjs: "Next.js" };
 
 const fmt = (n: number): string => n.toLocaleString("en-US");
 const nFiles = (n: number): string => `${fmt(n)} ${n === 1 ? "file" : "files"}`;
@@ -34,6 +34,8 @@ const nFiles = (n: number): string => `${fmt(n)} ${n === 1 ? "file" : "files"}`;
 interface PaneProps {
   model: MapModel;
   repo: RepoInfo;
+  routes: MapRoute[];
+  routeGaps: MapRouteGap[];
   selection: Selection;
   hover: Hover;
   tab: Tab;
@@ -164,6 +166,91 @@ function PathList({
   );
 }
 
+function RouteRows({ routes, props }: { routes: MapRoute[]; props: PaneProps }) {
+  return (
+    <ul>
+      {routes.map((r) => {
+        const lit = isHighlighted(props.model, props.hover, r.file);
+        return (
+          <li key={`${r.method} ${r.path} ${r.file}`}>
+            <button
+              type="button"
+              onClick={() => props.onSelectFile(r.file)}
+              onMouseEnter={() => props.onHover({ kind: "file", path: r.file })}
+              onMouseLeave={() => props.onHover(null)}
+              title={`${r.method} ${r.path}\n${r.file}:${r.line}`}
+              className={`flex min-h-6 w-full items-baseline gap-2 px-3 py-1 text-left font-mono text-xs ${
+                lit ? "bg-accent/10" : "hover:bg-surface-sunken"
+              }`}
+            >
+              <span className="w-14 shrink-0 text-[11px] text-text-muted">{r.method}</span>
+              {/* Wraps instead of truncating, at slashes: the tail of a path
+                  is often the part that tells two routes apart. */}
+              <span className="min-w-0 flex-1 break-words">
+                {r.path.split("/").map((seg, i) => (
+                  <Fragment key={i}>
+                    {i > 0 ? "/" : null}
+                    {i > 0 ? <wbr /> : null}
+                    {seg}
+                  </Fragment>
+                ))}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// Exact or absent: a declaration whose method or full path the syntax
+// doesn't settle is counted here with its reason, never shown as a route.
+function RoutesSection(props: PaneProps) {
+  const { routes, routeGaps, repo } = props;
+  const groups = useMemo(() => gapGroups(routeGaps), [routeGaps]);
+  return (
+    <Section title="Routes" count={fmt(routes.length)}>
+      {repo.adapter === "none" ? (
+        <p className="px-3 py-1 text-text-faint">No framework detected, so no routes are read.</p>
+      ) : routes.length === 0 ? (
+        <p className="px-3 py-1 text-text-faint">None could be read exactly.</p>
+      ) : (
+        <div className="max-h-[220px] overflow-y-auto">
+          <RouteRows routes={routes} props={props} />
+        </div>
+      )}
+      {groups.length > 0 ? (
+        <div className="px-3 pt-1.5 text-[11px] text-text-muted">
+          {fmt(routeGaps.length)} not shown: the syntax doesn&apos;t settle the method or full path.
+          <ul className="text-text-faint">
+            {groups.map((g) => (
+              <li key={g.reason}>
+                <span className="font-mono">{fmt(g.count)}</span> {g.detail}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </Section>
+  );
+}
+
+function FileRoutes(props: PaneProps & { path: string }) {
+  const own = props.routes.filter((r) => r.file === props.path);
+  const gaps = props.routeGaps.filter((g) => g.file === props.path);
+  if (own.length === 0 && gaps.length === 0) return null;
+  return (
+    <Section title="Routes" count={fmt(own.length)}>
+      <RouteRows routes={own} props={props} />
+      {gaps.map((g) => (
+        <p key={`${g.line} ${g.reason}`} className="px-3 py-0.5 text-[11px] text-text-faint">
+          Line {g.line}: not shown, {g.detail}.
+        </p>
+      ))}
+    </Section>
+  );
+}
+
 function rankedItems(list: Ranked[], unit: string) {
   return list.map((r) => ({ path: r.path, right: `${fmt(r.count)} ${unit}` }));
 }
@@ -172,7 +259,6 @@ function RepoView(props: PaneProps) {
   const { model, repo } = props;
   const files = useMemo(() => [...model.files.values()], [model]);
   const s = useMemo(() => repoSummary(files), [files]);
-  const routeFiles = files.filter((f) => f.role === "route").length;
   return (
     <>
       <div className="flex items-baseline gap-2 px-3 pt-3">
@@ -186,24 +272,13 @@ function RepoView(props: PaneProps) {
       <Facts
         rows={[
           ["Commit", <span key="c" className="font-mono">{repo.commit?.slice(0, 7)}</span>],
-          ["Framework", FRAMEWORKS[repo.adapter] ?? repo.adapter],
+          ["Framework", FRAMEWORK_NAMES[repo.adapter] ?? repo.adapter],
           ["Files", fmt(files.length)],
           ["Imports", `${fmt(repo.importsTotal)}, ${fmt(repo.importsResolved)} to repository files`],
-          [
-            "Routes",
-            repo.adapter === "none" ? (
-              <span key="r" className="text-text-muted">Not detected: no framework adapter</span>
-            ) : (
-              // A route is a method and a full path. Only the file is known
-              // here, so the count is of files, never of routes.
-              <span key="r">
-                {nFiles(routeFiles)} <span className="text-text-muted">by convention; methods not read</span>
-              </span>
-            ),
-          ],
           ["Unidentified", `${nFiles(s.unclassified)} no convention could identify`],
         ]}
       />
+      <RoutesSection {...props} />
       <Section title="Most imported" count={`${s.mostImported.length} of ${fmt(s.importedCount)}`}>
         <PathList items={rankedItems(s.mostImported, "in")} props={props} empty="Nothing in this repository imports another file." />
       </Section>
@@ -305,13 +380,14 @@ function FileView(props: PaneProps & { path: string }) {
       <h2 className="px-3 pt-3 font-mono text-xs font-medium break-all">{file.path}</h2>
       <Facts
         rows={[
-          ["Kind", file.role ?? UNCLASSIFIED],
+          ["Kind", roleLabel(props.repo.adapter, file.role)],
           ["Length", file.lines === null ? "Not text" : `${fmt(file.lines)} lines`],
           ...(file.parsed ? [] : [["Parsed", `No: ${file.skipReason ?? "skipped"}`] as [string, ReactNode]]),
           ["Imports", nFiles(imports.length)],
           ["Imported by", nFiles(importedBy.length)],
         ]}
       />
+      <FileRoutes {...props} path={file.path} />
       <Walks {...props} path={file.path} />
       <Section title="Imports" count={fmt(imports.length)}>
         <PathList items={neighbourItems(imports)} props={props} empty="Imports no files in this repository." />

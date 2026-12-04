@@ -417,11 +417,65 @@ export type Database = {
           },
         ]
       }
+      route_gaps: {
+        Row: {
+          analysis_id: string
+          detail: string
+          file_id: string
+          id: number
+          line: number
+          org_id: string
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          analysis_id: string
+          detail: string
+          file_id: string
+          id?: never
+          line: number
+          org_id: string
+          reason: string
+        }
+        Update: {
+          analysis_id?: string
+          detail?: string
+          file_id?: string
+          id?: never
+          line?: number
+          org_id?: string
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "route_gaps_analysis_id_org_id_fkey"
+            columns: ["analysis_id", "org_id"]
+            isOneToOne: false
+            referencedRelation: "analyses"
+            referencedColumns: ["id", "org_id"]
+          },
+          {
+            foreignKeyName: "route_gaps_file_id_analysis_id_fkey"
+            columns: ["file_id", "analysis_id"]
+            isOneToOne: false
+            referencedRelation: "files"
+            referencedColumns: ["id", "analysis_id"]
+          },
+          {
+            foreignKeyName: "route_gaps_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       routes: {
         Row: {
           analysis_id: string
           file_id: string
           id: number
+          line: number
           method: string
           org_id: string
           path: string
@@ -431,6 +485,7 @@ export type Database = {
           analysis_id: string
           file_id: string
           id?: never
+          line: number
           method: string
           org_id: string
           path: string
@@ -439,6 +494,7 @@ export type Database = {
           analysis_id?: string
           file_id?: string
           id?: never
+          line?: number
           method?: string
           org_id?: string
           path?: string

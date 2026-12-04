@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // The output file is the contract every later phase reads. Bump the version on
 // any change a reader would notice.
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const SkipReason = z.enum([
   "declaration-file",
@@ -111,6 +111,25 @@ export const ExcludedPath = z.object({
   reason: z.enum(["excluded-directory-name", "symlink"]),
 });
 
+// ALL is a handler declared for every method at once, as written.
+export const HttpMethod = z.enum(["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "ALL"]);
+
+// A route is a method and a full path, both read from syntax. The path keeps
+// the framework's own parameter syntax ([id], :id), untranslated.
+export const RouteRecord = z.object({
+  file: z.string(),
+  line: z.number().int().positive(),
+  method: HttpMethod,
+  path: z.string().startsWith("/"),
+});
+
+export const RouteGap = z.object({
+  file: z.string(),
+  line: z.number().int().positive(),
+  reason: z.string(),
+  detail: z.string(),
+});
+
 export const ConfigRecord = z.object({
   path: z.string(),
   diagnostics: z.array(z.string()),
@@ -127,6 +146,8 @@ export const ParseResult = z.object({
   files: z.array(FileRecord),
   imports: z.array(ImportRecord),
   edges: z.array(EdgeRecord),
+  routes: z.array(RouteRecord),
+  routeGaps: z.array(RouteGap),
   coverage: Coverage,
 });
 
@@ -140,4 +161,7 @@ export type EdgeRecord = z.infer<typeof EdgeRecord>;
 export type Coverage = z.infer<typeof Coverage>;
 export type ConfigRecord = z.infer<typeof ConfigRecord>;
 export type ExcludedPath = z.infer<typeof ExcludedPath>;
+export type HttpMethod = z.infer<typeof HttpMethod>;
+export type RouteRecord = z.infer<typeof RouteRecord>;
+export type RouteGap = z.infer<typeof RouteGap>;
 export type ParseResult = z.infer<typeof ParseResult>;
