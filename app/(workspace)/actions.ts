@@ -1,6 +1,7 @@
 "use server";
 
 import { auth } from "@clerk/nextjs/server";
+import { refresh } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { parseRepoUrl } from "@/lib/pipeline/repo-url";
@@ -83,4 +84,31 @@ export async function rerunAnalysis(analysisId: string): Promise<void> {
     }
   }
   redirect(`/analyses/${analysisId}`);
+}
+
+export interface DeleteState {
+  error: string | null;
+}
+
+// Removes the repository and, through the foreign keys, its analysis and
+// everything stored for it. Whether this user may is the delete policy's
+// call (org admins only); a run that is still moving is refused here, since
+// it would go on writing to rows that no longer exist.
+export async function deleteRepository(projectId: string): Promise<DeleteState> {
+  const supabase = await createServerSupabase();
+  const { data: a, error } = await supabase
+    .from("analyses")
+    .select("status, stage_at, created_at")
+    .eq("project_id", projectId)
+    .maybeSingle();
+  if (error) return { error: `Loading the analysis failed: ${error.message}` };
+  if (a && (a.status === "queued" || a.status === "running") && !isStale(a, Date.now()))
+    return { error: "It's still being analysed. Delete it once the run finishes." };
+
+  const removed = await supabase.from("projects").delete().eq("id", projectId).select("id");
+  if (removed.error) return { error: `Deleting failed: ${removed.error.message}` };
+  if (removed.data.length === 0) return { error: "Not deleted: only an admin of this organization can delete a repository." };
+  // The dashboard is dynamic, not cached: rerunning its render is enough.
+  refresh();
+  return { error: null };
 }

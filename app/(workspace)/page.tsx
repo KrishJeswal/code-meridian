@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AnalyseForm } from "@/components/analysis/analyse-form";
+import { DeleteRepository } from "@/components/analysis/delete-repository";
 import { StageCell } from "@/components/analysis/stage-cell";
 import { isStaleNow } from "@/lib/pipeline/stale";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -40,11 +41,15 @@ async function OrganizationHeader() {
 // analyses returns only the active organization's rows, read from the token.
 // If another organization's row ever shows up, the policy is the bug.
 async function AnalysesList() {
+  // Only decides whether the button is drawn. Whether a delete happens is
+  // the delete policy's call, read off the same token.
+  const { orgRole } = await auth();
+  const isAdmin = orgRole === "org:admin";
   const supabase = await createServerSupabase();
   const { data, error } = await supabase
     .from("analyses")
     .select(
-      "id, status, stage, stage_message, stage_at, commit_sha, created_at, finished_at, files_total, files_parsed, files_skipped, error, project:projects (repo_owner, repo_name)",
+      "id, status, stage, stage_message, stage_at, commit_sha, created_at, finished_at, files_total, files_parsed, files_skipped, error, project:projects (id, repo_owner, repo_name)",
     )
     .order("created_at", { ascending: false })
     .limit(LIST_LIMIT);
@@ -71,6 +76,7 @@ async function AnalysesList() {
             <th className={`${th} text-right`}>Files parsed</th>
             <th className={`${th} text-right`}>Skipped</th>
             <th className={`${th} w-full`}>Started</th>
+            {isAdmin ? <th className={th} aria-label="Actions" /> : null}
           </tr>
         </thead>
         <tbody>
@@ -114,6 +120,21 @@ async function AnalysesList() {
               <td className={`${td} font-mono text-xs text-text-muted`}>
                 {formatTime(a.created_at)}
               </td>
+              {isAdmin ? (
+                <td className={`${td} text-right`}>
+                  {a.project ? (
+                    <DeleteRepository
+                      projectId={a.project.id}
+                      name={`${a.project.repo_owner}/${a.project.repo_name}`}
+                      blocked={
+                        (a.status === "queued" || a.status === "running") && !isStaleNow(a)
+                          ? "Still being analysed; delete it once the run finishes."
+                          : null
+                      }
+                    />
+                  ) : null}
+                </td>
+              ) : null}
             </tr>
           ))}
         </tbody>
