@@ -7,6 +7,7 @@ import { CATEGORIES } from "../../lib/taxonomy";
 import { GENERIC_ROLES } from "../adapter";
 import { parseRepository } from "../index";
 import { invariantViolations } from "../read";
+import { EXPRESS_ROLES } from "./express";
 import { ADAPTERS } from "./index";
 import { NESTJS_ROLES } from "./nestjs";
 import { NEXTJS_ROLES } from "./nextjs";
@@ -182,6 +183,7 @@ test("every role an adapter can give has a rail category, and none is left over"
     nextjs: NEXTJS_ROLES,
     nestjs: NESTJS_ROLES,
     react: REACT_ADAPTER_ROLES,
+    express: EXPRESS_ROLES,
     none: [],
   };
   for (const [id, own] of Object.entries(byAdapter)) {
@@ -228,4 +230,49 @@ test("the Next.js adapter labels what the framework and tools load by convention
     },
   );
   assert.deepEqual(invariantViolations(r), []);
+});
+
+test("Express: roles from folders in either spelling; the start script's file is the entry; no routes", () => {
+  const r = parse({
+    "package.json": JSON.stringify({ name: "api", main: "src/index.js", scripts: { start: "node src/index.js" }, dependencies: { express: "4" } }),
+    "src/index.js": "const app = require('./app');",
+    "src/app.js": "const routes = require('./routes/v1');",
+    "src/routes/v1/index.js": "const c = require('../../controllers/user.controller');",
+    "src/route/legacy.js": "module.exports = {};",
+    "src/controllers/user.controller.js": "module.exports = {};",
+    "src/middlewares/auth.js": "module.exports = {};",
+    "src/validations/user.validation.js": "module.exports = {};",
+    "src/models/user.model.js": "module.exports = {};",
+    "src/services/user.service.js": "module.exports = {};",
+    "src/config/config.js": "module.exports = {};",
+    "src/utils/catchAsync.js": "module.exports = {};",
+    "tests/user.test.js": "require('../src/app');",
+  });
+  assert.equal(r.adapter, "express");
+  assert.deepEqual(roles(r), {
+    "src/app.js": null,
+    "src/config/config.js": "config",
+    "src/controllers/user.controller.js": "controller",
+    "src/index.js": "entry",
+    "src/middlewares/auth.js": "middleware",
+    "src/models/user.model.js": "model",
+    "src/route/legacy.js": "router",
+    "src/routes/v1/index.js": "router",
+    "src/services/user.service.js": "service",
+    "src/utils/catchAsync.js": null,
+    "src/validations/user.validation.js": "validator",
+    "tests/user.test.js": "test",
+  });
+  assert.deepEqual(r.routes, []);
+  assert.deepEqual(r.routeGaps, []);
+  assert.ok(r.edges.length >= 4);
+});
+
+test("Express only in devDependencies (a test server) is not an Express app", () => {
+  const r = parse({
+    "package.json": JSON.stringify({ name: "client", devDependencies: { express: "4" } }),
+    "source/index.ts": "export const get = 1;",
+    "test/routes/server.ts": "export {};",
+  });
+  assert.equal(r.adapter, "none");
 });

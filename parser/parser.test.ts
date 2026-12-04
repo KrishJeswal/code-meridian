@@ -102,7 +102,7 @@ describe("parseRepository", () => {
     assert.equal(importsFrom(r, "src/lib/a.ts")[0].target, "src/lib/b.ts");
   });
 
-  test("externals, assets, require and non-literal dynamic imports are classified", () => {
+  test("externals, assets, require() and non-literal dynamic imports are classified", () => {
     const a = importsFrom(r, "src/lib/a.ts");
     assert.deepEqual(a.slice(1).map((i) => [i.status, i.reason]), [["external", "package"], ["external", "builtin"]]);
     const d = importsFrom(r, "src/dyn.ts").map((i) => [i.kind, i.status, i.reason]);
@@ -111,13 +111,72 @@ describe("parseRepository", () => {
       ["dynamic", "unresolved", "non-literal-dynamic-import"],
       ["import", "excluded", "non-source-asset"],
       ["import", "unresolved", "undeclared-bare-specifier"],
-      ["require", "excluded", "require-not-parsed"],
+      ["require", "resolved", null],
     ]);
   });
 
-  test("fan-in counts distinct importers, not require()", () => {
-    assert.equal(r.files.find((f) => f.path === "src/lib/b.ts")?.fanIn, 2);
+  test("fan-in counts distinct importers, require() included", () => {
+    assert.equal(r.files.find((f) => f.path === "src/lib/b.ts")?.fanIn, 3);
   });
+});
+
+test("CommonJS: require() resolves like import, non-literal ones are reported, and a mixed file has one edge per pair", () => {
+  const r = parseRepository(
+    fixture({
+      "package.json": JSON.stringify({ name: "cjs", dependencies: { lodash: "4" } }),
+      "src/util.js": "exports.one = 1;\nmodule.exports.two = 2;\n",
+      "src/db/index.js": "module.exports = { connect, close: () => {} };\nfunction connect() {}\n",
+      "src/app.js": [
+        "const util = require('./util');",
+        "const { connect } = require('./db');",
+        "import again from './util';",
+        "const _ = require('lodash');",
+        "const name = 'x';",
+        "const dyn = require(`./plugins/${name}`);",
+        "const missing = require('./nope');",
+      ].join("\n"),
+    }),
+  );
+  const app = r.imports.filter((i) => i.source === "src/app.js").map((i) => [i.kind, i.status, i.target ?? i.reason]);
+  assert.deepEqual(app, [
+    ["require", "resolved", "src/util.js"],
+    ["require", "resolved", "src/db/index.js"],
+    ["import", "resolved", "src/util.js"],
+    ["require", "external", "package"],
+    ["require", "unresolved", "non-literal-require"],
+    ["require", "unresolved", "relative-path-not-found"],
+  ]);
+  assert.deepEqual(
+    r.edges.filter((e) => e.source === "src/app.js").map((e) => [e.target, e.kinds]),
+    [
+      ["src/db/index.js", ["require"]],
+      ["src/util.js", ["require", "import"]],
+    ],
+  );
+  assert.equal(r.files.find((f) => f.path === "src/util.js")?.fanIn, 1);
+  assert.deepEqual(invariantViolations(r), []);
+});
+
+test("exported names are read for ES modules and CommonJS, and gaps are named rather than guessed", () => {
+  const r = parseRepository(
+    fixture({
+      "package.json": JSON.stringify({ name: "x" }),
+      "esm.ts": "export const a = 1, { b } = { b: 2 };\nexport function f() {}\nexport default class {}\nexport type T = 1;\nconst g = 1;\nexport { g as h };\nexport * as ns from './cjs';\n",
+      "star.ts": "export * from './esm';\nexport const own = 1;\n",
+      "cjs.js": "module.exports = { a, ['b']: 2, ...rest };\nexports.c = 3;\nObject.defineProperty(exports, '__esModule', { value: true });\nObject.defineProperty(exports, 'd', { get() {} });\n",
+      "whole.js": "module.exports = function handler() {};\n",
+      "broken.ts": "export const = ;\n",
+    }),
+  );
+  const ex = (p: string) => {
+    const f = r.files.find((x) => x.path === p);
+    return [f?.exports, f?.exportsIncomplete];
+  };
+  assert.deepEqual(ex("esm.ts"), [["T", "a", "b", "default", "f", "h", "ns"], null]);
+  assert.deepEqual(ex("star.ts"), [["own"], "export * from './esm';"]);
+  assert.deepEqual(ex("cjs.js"), [["a", "b", "c", "d"], "...rest"]);
+  assert.deepEqual(ex("whole.js"), [["default"], null]);
+  assert.deepEqual(ex("broken.ts"), [null, null]);
 });
 
 test("renaming an imported file yields exactly one unresolved import, with a reason", () => {

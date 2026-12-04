@@ -15,6 +15,8 @@ export function invariantViolations(r: ParseResult): string[] {
   for (const f of r.files) {
     if (f.parsed !== (f.skipReason === null)) out.push(`${f.path}: parsed flag disagrees with skipReason`);
     if (f.reachedByFramework && f.role === null) out.push(`${f.path}: reached by the framework but has no role`);
+    if (f.parsed !== (f.exports !== null)) out.push(`${f.path}: exports read from a file that wasn't parsed, or missing from one that was`);
+    if (f.exports === null && f.exportsIncomplete !== null) out.push(`${f.path}: exports marked incomplete without being read`);
   }
 
   const statusSum = Object.values(c.imports.byStatus).reduce((a, b) => a + b, 0);

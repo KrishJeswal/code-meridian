@@ -10,9 +10,10 @@ import {
   type Neighbour,
   type Ranked,
 } from "@/lib/map/summary";
+import { formatShare, type CoverageSummary } from "@/lib/map/coverage";
 import { gapGroups, type MapRoute, type MapRouteGap } from "@/lib/map/routes";
 import type { Hover, MapModel, Selection } from "@/lib/map/view";
-import { FRAMEWORK_NAMES, roleLabel } from "@/lib/taxonomy";
+import { FRAMEWORK_NAMES, NO_ROUTES, roleLabel } from "@/lib/taxonomy";
 
 export type Tab = "structure" | "explanation";
 
@@ -36,6 +37,7 @@ interface PaneProps {
   repo: RepoInfo;
   routes: MapRoute[];
   routeGaps: MapRouteGap[];
+  coverage: CoverageSummary;
   selection: Selection;
   hover: Hover;
   tab: Tab;
@@ -210,8 +212,8 @@ function RoutesSection(props: PaneProps) {
   const groups = useMemo(() => gapGroups(routeGaps), [routeGaps]);
   return (
     <Section title="Routes" count={fmt(routes.length)}>
-      {repo.adapter === "none" ? (
-        <p className="px-3 py-1 text-text-faint">No framework detected, so no routes are read.</p>
+      {NO_ROUTES[repo.adapter] ? (
+        <p className="px-3 py-1 text-text-faint">{NO_ROUTES[repo.adapter]}</p>
       ) : routes.length === 0 ? (
         <p className="px-3 py-1 text-text-faint">None could be read exactly.</p>
       ) : (
@@ -275,6 +277,21 @@ function RepoView(props: PaneProps) {
           ["Framework", FRAMEWORK_NAMES[repo.adapter] ?? repo.adapter],
           ["Files", fmt(files.length)],
           ["Imports", `${fmt(repo.importsTotal)}, ${fmt(repo.importsResolved)} to repository files`],
+          [
+            "Resolved",
+            // Always shown, banner or not. With nothing pointing into the
+            // repository there is no figure: 0 of 0 is not 100%.
+            props.coverage.resolved + props.coverage.unresolved === 0 ? (
+              <span key="cv" className="text-text-muted">No imports into this repository were found</span>
+            ) : (
+              <span key="cv">
+                <span className="font-mono">{formatShare(props.coverage.share)}</span>{" "}
+                <span className="text-text-muted">
+                  of imports into this repository ({fmt(props.coverage.resolved)} of {fmt(props.coverage.resolved + props.coverage.unresolved)})
+                </span>
+              </span>
+            ),
+          ],
           ["Unidentified", `${nFiles(s.unclassified)} no convention could identify`],
         ]}
       />

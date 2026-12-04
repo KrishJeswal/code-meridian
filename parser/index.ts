@@ -11,6 +11,7 @@ import {
   type SkipReason,
 } from "./contract";
 import { dedupeEdges, fanCounts, type ResolvedImport } from "./graph";
+import { extractExports, type Exports } from "./exports";
 import { extractImports } from "./imports";
 import { Resolver } from "./resolve";
 import { walkRepository, type WalkResult, type WalkedFile } from "./walk";
@@ -75,6 +76,7 @@ export function parseSelection({ root, walk }: Selection, options: ParseOptions)
   }
   const program = project.getProgram().compilerObject;
 
+  const exportsOf = new Map<WalkedFile, Exports>();
   const skips = new Map<WalkedFile, { reason: SkipReason; detail: string }>();
   for (const f of walk.files) {
     if (f.skipReason) skips.set(f, { reason: f.skipReason, detail: f.skipDetail ?? "" });
@@ -86,12 +88,14 @@ export function parseSelection({ root, walk }: Selection, options: ParseOptions)
       skips.set(f, { reason: "syntax-error", detail: err });
       continue;
     }
+    exportsOf.set(f, extractExports(sf));
     for (const raw of extractImports(sf)) {
       const base = { source: f.path, line: raw.line, specifier: raw.specifier, kind: raw.kind, typeOnly: raw.typeOnly };
-      if (raw.kind === "require") {
-        imports.push({ ...base, status: "excluded", target: null, reason: "require-not-parsed", detail: "require() is not parsed in this version" });
-      } else if (raw.specifier === null) {
-        imports.push({ ...base, status: "unresolved", target: null, reason: "non-literal-dynamic-import", detail: raw.expression });
+      // require() resolves exactly as an import does; only the reason for a
+      // non-literal argument differs.
+      if (raw.specifier === null) {
+        const reason = raw.kind === "require" ? "non-literal-require" : "non-literal-dynamic-import";
+        imports.push({ ...base, status: "unresolved", target: null, reason, detail: raw.expression });
       } else {
         imports.push({ ...base, ...resolver.resolve(raw.specifier, f.absPath) });
       }
@@ -130,6 +134,8 @@ export function parseSelection({ root, walk }: Selection, options: ParseOptions)
       reachedByFramework: label?.reachedByFramework ?? false,
       fanIn: fan.fanIn,
       fanOut: fan.fanOut,
+      exports: skip ? null : (exportsOf.get(f)?.names ?? null),
+      exportsIncomplete: skip ? null : (exportsOf.get(f)?.incomplete ?? null),
     };
   });
 

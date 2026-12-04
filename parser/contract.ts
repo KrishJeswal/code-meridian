@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // The output file is the contract every later phase reads. Bump the version on
 // any change a reader would notice.
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const SkipReason = z.enum([
   "declaration-file",
@@ -26,11 +26,7 @@ export const ExternalReason = z.enum([
   "outside-repository",
 ]);
 
-export const ExcludedReason = z.enum([
-  "non-source-asset",
-  "excluded-directory",
-  "require-not-parsed",
-]);
+export const ExcludedReason = z.enum(["non-source-asset", "excluded-directory"]);
 
 export const UnresolvedReason = z.enum([
   "relative-path-not-found",
@@ -38,6 +34,7 @@ export const UnresolvedReason = z.enum([
   "workspace-package-entry-not-found",
   "undeclared-bare-specifier",
   "non-literal-dynamic-import",
+  "non-literal-require",
   "path-case-mismatch",
   "resolved-file-not-in-file-list",
 ]);
@@ -57,6 +54,13 @@ export const FileRecord = z.object({
   reachedByFramework: z.boolean(),
   fanIn: z.number().int().nonnegative(),
   fanOut: z.number().int().nonnegative(),
+  // Names the module exports, ES module and CommonJS alike, sorted. A whole
+  // CommonJS `module.exports = value` and `export default` are "default".
+  // Null when the file wasn't parsed.
+  exports: z.array(z.string()).nullable(),
+  // Why the list may be incomplete (export *, a spread, a computed name), or
+  // null when every exported name is in it.
+  exportsIncomplete: z.string().nullable(),
 });
 
 export const ImportRecord = z.object({

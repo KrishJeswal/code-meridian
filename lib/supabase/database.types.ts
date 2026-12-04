@@ -257,6 +257,8 @@ export type Database = {
       files: {
         Row: {
           analysis_id: string
+          exports: string[] | null
+          exports_incomplete: string | null
           id: string
           lines: number | null
           module: string
@@ -272,6 +274,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           analysis_id: string
+          exports?: string[] | null
+          exports_incomplete?: string | null
           id?: string
           lines?: number | null
           module: string
@@ -286,6 +290,8 @@ export type Database = {
         }
         Update: {
           analysis_id?: string
+          exports?: string[] | null
+          exports_incomplete?: string | null
           id?: string
           lines?: number | null
           module?: string

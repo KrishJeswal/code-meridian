@@ -139,6 +139,8 @@ async function store(db: Db, analysisId: string, orgId: string, r: ParseResult):
       skip_reason: f.skipReason,
       skip_detail: f.skipDetail,
       reached_by_framework: f.reachedByFramework,
+      exports: f.exports,
+      exports_incomplete: f.exportsIncomplete,
     }));
     const { data } = await ok("Storing files", db.from("files").insert(batch).select("id, path"));
     for (const row of data ?? []) ids.set(row.path, row.id);

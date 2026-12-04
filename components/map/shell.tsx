@@ -156,6 +156,7 @@ export function MapShell({
         repo={repo}
         routes={routes}
         routeGaps={routeGaps}
+        coverage={coverage}
         selection={selection}
         hover={hover}
         tab={tab}

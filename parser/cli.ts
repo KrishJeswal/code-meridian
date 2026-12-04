@@ -32,6 +32,8 @@ function print(r: ParseResult): void {
   for (const f of r.files) roles.set(f.role ?? "(none)", (roles.get(f.role ?? "(none)") ?? 0) + 1);
   log(`roles       ${[...roles].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ")}`);
   log(`            ${r.files.filter((f) => f.reachedByFramework).length} reached by the framework or a tool by convention`);
+  const read = r.files.filter((f) => f.exports !== null);
+  log(`exports     ${read.reduce((n, f) => n + (f.exports?.length ?? 0), 0)} names from ${read.length} files; ${read.filter((f) => f.exportsIncomplete).length} lists incomplete`);
 
   log("");
   const s = c.imports.byStatus;

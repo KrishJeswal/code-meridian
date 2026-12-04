@@ -13,9 +13,15 @@ export function readPackageJson(file: string): Record<string, unknown> | null {
   }
 }
 
-export function declares(pkg: Record<string, unknown> | null, name: string): boolean {
+export type DependencyKind = "dependencies" | "devDependencies";
+
+export function declares(
+  pkg: Record<string, unknown> | null,
+  name: string,
+  kinds: readonly DependencyKind[] = ["dependencies", "devDependencies"],
+): boolean {
   if (!pkg) return false;
-  for (const key of ["dependencies", "devDependencies"] as const) {
+  for (const key of kinds) {
     const deps = pkg[key];
     if (typeof deps === "object" && deps !== null && name in deps) return true;
   }
@@ -25,10 +31,15 @@ export function declares(pkg: Record<string, unknown> | null, name: string): boo
 // Directories (repo-relative, "" for the root, else ending in "/") holding a
 // package.json that declares `dependency`, deepest first so a file belongs to
 // the innermost project.
-export function projectRoots(repo: RepositoryContext, dependency: string, extra: readonly string[] = []): string[] {
+export function projectRoots(
+  repo: RepositoryContext,
+  dependency: string,
+  extra: readonly string[] = [],
+  kinds?: readonly DependencyKind[],
+): string[] {
   const roots = new Set(extra);
   for (const pj of repo.packageJsonPaths) {
-    if (!declares(readPackageJson(pj), dependency)) continue;
+    if (!declares(readPackageJson(pj), dependency, kinds)) continue;
     const rel = path.relative(repo.root, path.dirname(pj)).split(path.sep).join("/");
     roots.add(rel === "" ? "" : `${rel}/`);
   }

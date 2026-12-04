@@ -16,6 +16,7 @@ export interface Category {
 export const FRAMEWORK_NAMES: Record<string, string> = {
   nextjs: "Next.js",
   nestjs: "NestJS",
+  express: "Express",
   react: "React",
   none: "None detected",
 };
@@ -57,6 +58,17 @@ export const CATEGORIES: Record<string, readonly Category[]> = {
     { role: "bootstrap", label: "Bootstrap", one: "Bootstrap" },
     ...PLUMBING,
   ],
+  express: [
+    { role: "router", label: "Routers", one: "Router" },
+    { role: "controller", label: "Controllers", one: "Controller" },
+    { role: "middleware", label: "Middleware", one: "Middleware" },
+    { role: "validator", label: "Validators", one: "Validator" },
+    { role: "service", label: "Services", one: "Service" },
+    { role: "model", label: "Models", one: "Model" },
+    { role: "view", label: "Views", one: "View" },
+    { role: "entry", label: "Entry files", one: "Entry file" },
+    ...PLUMBING,
+  ],
   react: [
     { role: "entry", label: "Entry files", one: "Entry file" },
     { role: "component", label: "Components", one: "Component" },
@@ -64,6 +76,14 @@ export const CATEGORIES: Record<string, readonly Category[]> = {
     ...PLUMBING,
   ],
   none: PLUMBING,
+};
+
+// Why a framework's route table is empty by design, rather than because
+// nothing could be read.
+export const NO_ROUTES: Record<string, string> = {
+  express: "Express routes are assembled at runtime from routers, variables and middleware, so none are read.",
+  react: "A React app has no server routes.",
+  none: "No framework detected, so no routes are read.",
 };
 
 export const UNCLASSIFIED = "Unclassified";
