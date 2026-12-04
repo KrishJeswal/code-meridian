@@ -173,6 +173,12 @@ export function ExplanationView(props: Props) {
           ),
         )}
       </div>
+      {r.invented.length > 0 ? (
+        <p className="mx-3 mt-3 border border-border-strong px-2 py-1.5 text-[11px] leading-snug text-text-muted">
+          Mentions {r.invented.length === 1 ? "a path" : "paths"} it wasn&apos;t shown, so not checked against the repository:{" "}
+          <span className="font-mono text-text">{r.invented.join(", ")}</span>
+        </p>
+      ) : null}
       <p className="px-3 pt-3 text-[11px] text-text-faint">
         <span className="font-mono">{r.model}</span> · {r.cached ? "from the cache" : "generated now"}
       </p>

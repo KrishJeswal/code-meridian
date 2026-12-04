@@ -1,5 +1,5 @@
 import { Client } from "langsmith";
-import { traceable } from "langsmith/traceable";
+import { getCurrentRunTree, traceable } from "langsmith/traceable";
 import { wrapOpenAI } from "langsmith/wrappers";
 import OpenAI from "openai";
 import { geminiApiKey, tracingEnv } from "@/lib/env";
@@ -40,6 +40,26 @@ export function traced<A extends unknown[], R>(name: string, fn: (...args: A) =>
   const ls = langsmith();
   if (!ls) return fn;
   return traceable(fn, { name, run_type: "chain", client: ls, metadata: { model: MODEL } }) as (...args: A) => Promise<R>;
+}
+
+let projectId: Promise<string> | null = null;
+
+// Attaches a score to the run currently being traced: a live evaluator on
+// real traffic. Without tracing there is no run to attach it to, and the
+// score is only returned in the output.
+export async function scoreCurrentRun(key: string, score: number, comment: string): Promise<void> {
+  const ls = langsmith();
+  const t = tracingEnv();
+  const run = getCurrentRunTree(true);
+  if (!ls || !t.enabled || !run) return;
+  try {
+    projectId ??= ls.readProject({ projectName: t.project }).then((p) => p.id);
+    await ls.createFeedback({ runId: run.id, traceId: run.trace_id, sessionId: await projectId, key, score, comment });
+  } catch (e) {
+    // A failed score is reported, never allowed to fail the explanation.
+    projectId = null;
+    console.error(`LangSmith feedback "${key}" failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 // Runs started in a request may still be batching when it ends.

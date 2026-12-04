@@ -1,6 +1,8 @@
 // NEXT_PUBLIC_ values are inlined at build time only when referenced as
 // literal `process.env.NAME` expressions, so each one is spelled out here.
-const values = {
+// Read on call, not at import, so a script that loads .env files after its
+// imports (evals/env.ts) still sees them.
+const values = () => ({
   NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
@@ -12,7 +14,7 @@ const values = {
     process.env.NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL,
   NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL:
     process.env.NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL,
-};
+});
 
 const serverOnly = [
   "CLERK_SECRET_KEY",
@@ -26,7 +28,7 @@ const serverOnly = [
 // Supabase error deep inside a request.
 export function assertEnv(): void {
   const missing = [
-    ...Object.entries(values)
+    ...Object.entries(values())
       .filter(([, v]) => !v?.trim())
       .map(([k]) => k),
     ...serverOnly.filter((k) => !process.env[k]?.trim()),
@@ -39,8 +41,9 @@ export function assertEnv(): void {
 }
 
 export function supabaseEnv(): { url: string; publishableKey: string } {
-  const url = values.NEXT_PUBLIC_SUPABASE_URL;
-  const publishableKey = values.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const v = values();
+  const url = v.NEXT_PUBLIC_SUPABASE_URL;
+  const publishableKey = v.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url?.trim() || !publishableKey?.trim()) {
     throw new Error("Supabase environment variables are missing");
   }

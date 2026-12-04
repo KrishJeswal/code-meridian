@@ -10,6 +10,7 @@ export interface StoredFile {
   exports: string[] | null;
   lines: number | null;
   role: string | null;
+  roleSource: "convention" | "model" | null;
 }
 
 export interface AnalysisFacts {
@@ -35,7 +36,7 @@ export async function loadAnalysisFacts(db: SupabaseClient<Database>, analysisId
       .eq("id", analysisId)
       .maybeSingle(),
     all("files", (from, to) =>
-      db.from("files").select("id, path, sha256, exports, lines, file_roles (role)").eq("analysis_id", analysisId).order("path").range(from, to),
+      db.from("files").select("id, path, sha256, exports, lines, file_roles (role, source)").eq("analysis_id", analysisId).order("path").range(from, to),
     ),
     all("imports", (from, to) =>
       db
@@ -69,7 +70,7 @@ export async function loadAnalysisFacts(db: SupabaseClient<Database>, analysisId
     branch: a.branch,
     framework: !a.adapter || a.adapter === "none" ? "TypeScript/JavaScript" : (FRAMEWORK_NAMES[a.adapter] ?? a.adapter),
     files: new Map(
-      rows.map((r) => [r.path, { path: r.path, sha256: r.sha256, exports: r.exports, lines: r.lines, role: one(r.file_roles)?.role ?? null }]),
+      rows.map((r) => [r.path, { path: r.path, sha256: r.sha256, exports: r.exports, lines: r.lines, role: one(r.file_roles)?.role ?? null, roleSource: one(r.file_roles)?.source ?? null }]),
     ),
     edges,
   };
