@@ -5,6 +5,9 @@ const isPublic = createRouteMatcher([
   "/sign-up(.*)",
   // Called by Clerk, not a browser; authenticated by its Svix signature.
   "/api/webhooks/clerk",
+  // Called by the agent's tools, not a browser; authenticated by the
+  // analysis-scoped token the database verifies.
+  "/api/agent-tools/(.*)",
 ]);
 
 // Protection happens here rather than in pages so a signed-out request is

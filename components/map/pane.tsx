@@ -14,6 +14,7 @@ import { formatShare, type CoverageSummary } from "@/lib/map/coverage";
 import { gapGroups, type MapRoute, type MapRouteGap } from "@/lib/map/routes";
 import type { Hover, MapModel, Selection } from "@/lib/map/view";
 import { FRAMEWORK_NAMES, NO_ROUTES, roleLabel } from "@/lib/taxonomy";
+import { AskView, type Chat } from "./ask";
 import { ExplanationView, explainKey, type ExplainState } from "./explanation";
 
 export type Tab = "structure" | "explanation";
@@ -46,6 +47,11 @@ interface PaneProps {
   coverage: CoverageSummary;
   explanations: ReadonlyMap<string, ExplainState>;
   onExplain: () => void;
+  // Ask replaces the whole pane; leaving it returns to whatever is selected.
+  asking: boolean;
+  onAsking: (asking: boolean) => void;
+  chat: Chat;
+  onChat: (update: (c: Chat) => Chat) => void;
   selection: Selection;
   hover: Hover;
   tab: Tab;
@@ -57,7 +63,36 @@ interface PaneProps {
 }
 
 export function Pane(props: PaneProps) {
-  const { tab, onTab } = props;
+  const { tab, onTab, asking, onAsking } = props;
+  const askToggle = (
+    <button
+      type="button"
+      aria-pressed={asking}
+      onClick={() => onAsking(!asking)}
+      className={`mb-1.5 ml-auto h-6 self-end rounded-sm px-2 text-[11px] ${asking ? "bg-accent/15 text-accent" : "text-text-muted hover:text-text"}`}
+    >
+      {asking ? "Close Ask" : "Ask"}
+    </button>
+  );
+  if (asking) {
+    return (
+      <aside aria-label="Ask" className="flex min-h-0 flex-col border-l border-border bg-surface-raised">
+        <div className="flex h-9 shrink-0 items-end border-b border-border px-3">
+          <span className="mb-2 text-xs font-medium">Ask about {props.repo.name}</span>
+          {askToggle}
+        </div>
+        <AskView
+          analysisId={props.repo.analysisId}
+          model={props.model}
+          selection={props.selection}
+          chat={props.chat}
+          onChat={props.onChat}
+          onSelectFile={props.onSelectFile}
+          onHover={props.onHover}
+        />
+      </aside>
+    );
+  }
   return (
     <aside aria-label="Details" className="flex min-h-0 flex-col border-l border-border bg-surface-raised">
       <div role="tablist" aria-label="Detail view" className="flex h-9 shrink-0 items-end gap-4 border-b border-border px-3">
@@ -75,6 +110,7 @@ export function Pane(props: PaneProps) {
             {t === "structure" ? "Structure" : "Explanation"}
           </button>
         ))}
+        {askToggle}
       </div>
       <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto">
         {tab === "structure" ? (

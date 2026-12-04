@@ -15,6 +15,7 @@ import type { CoverageSummary } from "@/lib/map/coverage";
 import type { MapRoute, MapRouteGap } from "@/lib/map/routes";
 import { Canvas } from "./canvas";
 import { CoverageBanner } from "./coverage-banner";
+import { EMPTY_CHAT, type Chat } from "./ask";
 import { explainKey, explainTarget, type ExplainState } from "./explanation";
 import { explain } from "@/app/(workspace)/actions";
 import { Pane, type RepoInfo, type Tab } from "./pane";
@@ -54,6 +55,9 @@ export function MapShell({
   // Explanations already fetched stay here for the whole visit, so coming
   // back to a file shows its explanation without asking again.
   const [explanations, setExplanations] = useState<ReadonlyMap<string, ExplainState>>(() => new Map());
+  // The conversation outlives toggling Ask on and off for this visit.
+  const [asking, setAsking] = useState(false);
+  const [chat, setChat] = useState<Chat>(EMPTY_CHAT);
   const [category, setCategory] = useState<string | null>(null);
   const match = useMemo(
     () => (category === null ? null : new Set(files.filter((f) => categoryOf(f) === category).map((f) => f.path))),
@@ -174,6 +178,10 @@ export function MapShell({
         coverage={coverage}
         explanations={explanations}
         onExplain={explainSelected}
+        asking={asking}
+        onAsking={setAsking}
+        chat={chat}
+        onChat={setChat}
         selection={selection}
         hover={hover}
         tab={tab}

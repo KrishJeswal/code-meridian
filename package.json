@@ -11,7 +11,8 @@
     "test": "tsx --test \"parser/**/*.test.ts\" \"lib/**/*.test.ts\" \"evals/**/*.test.ts\"",
     "eval:paths": "tsx evals/paths.ts",
     "eval:roles": "tsx evals/roles.ts",
-    "eval:prompts": "tsx evals/prompts.ts"
+    "eval:prompts": "tsx evals/prompts.ts",
+    "eval:agent": "tsx evals/agent.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.22",
