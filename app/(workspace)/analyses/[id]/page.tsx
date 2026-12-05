@@ -8,6 +8,11 @@ import { isStaleNow } from "@/lib/pipeline/stale";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { rerunAnalysis } from "../../actions";
 
+// The analysis runs in after() inside this request's function, so this is
+// its time budget: Vercel Hobby's maximum. A run cut off here is left
+// unfinished and shows as stale on the dashboard after five minutes.
+export const maxDuration = 300;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function Analysis({ params }: { params: Promise<{ id: string }> }) {
