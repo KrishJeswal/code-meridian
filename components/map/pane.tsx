@@ -69,7 +69,7 @@ export function Pane(props: PaneProps) {
       type="button"
       aria-pressed={asking}
       onClick={() => onAsking(!asking)}
-      className={`ml-auto h-7 rounded-md border px-2.5 text-[11px] font-medium ${asking ? "border-border-strong text-text-muted hover:text-text" : "border-accent/40 bg-accent/10 text-accent hover:bg-accent/20"}`}
+      className={`ml-auto h-7 shrink-0 whitespace-nowrap rounded-md border px-2.5 text-[11px] font-medium ${asking ? "border-border-strong text-text-muted hover:text-text" : "border-accent/40 bg-accent/10 text-accent hover:bg-accent/20"}`}
     >
       {asking ? "Close Ask" : "Ask"}
     </button>
@@ -77,8 +77,8 @@ export function Pane(props: PaneProps) {
   if (asking) {
     return (
       <aside aria-label="Ask" className="flex min-h-0 flex-col border-l border-border bg-surface-raised">
-        <div className="flex h-12 shrink-0 items-center border-b border-border px-3">
-          <span className="truncate text-xs font-medium">Ask about <span className="font-mono">{props.repo.name}</span></span>
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
+          <span className="min-w-0 truncate text-xs font-medium">Ask about <span className="font-mono">{props.repo.name}</span></span>
           {askToggle}
         </div>
         <AskView

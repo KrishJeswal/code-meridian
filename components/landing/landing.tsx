@@ -40,7 +40,7 @@ function HeroForm() {
         spellCheck={false}
         autoComplete="off"
         placeholder="github.com/owner/repository"
-        className="h-11 min-w-0 flex-1 rounded-lg border border-border-strong bg-surface-sunken px-3.5 font-mono text-sm placeholder:text-text-faint focus:border-accent focus:outline-none"
+        className="h-11 min-w-0 rounded-lg sm:flex-1 border border-border-strong bg-surface-sunken px-3.5 font-mono text-base sm:text-sm placeholder:text-text-faint focus:border-accent focus:outline-none"
       />
       <button type="submit" className="h-11 rounded-lg bg-accent px-5 text-sm font-semibold text-accent-contrast hover:brightness-110">
         Draw the map
