@@ -135,10 +135,8 @@ flowchart LR
   A -->|files, edges, routes,<br/>coverage| S[(Supabase Postgres<br/>row-level security)]
   S -->|realtime progress| U
   A -->|explain / label| M[Gemini<br/>OpenAI-compatible API]
-  A -->|question + scoped token| AG[Agent<br/>LangSmith deployment]
-  AG -->|lookups, Bearer token| A
+  A -->|agent: lookups through<br/>an analysis-scoped token| S
   A -.->|traces| L[(LangSmith)]
-  AG -.->|traces| L
 ```
 
 **1. Fetch.** The repository is downloaded as an archive at its newest commit,
@@ -169,13 +167,22 @@ organization. Supabase verifies Clerk's tokens directly, and every table's
 no `where org_id = …` in application code: if another organization's row
 could ever come back, the policy is the bug.
 
-### The agent's credential
-When you ask a question, the app mints a **10-minute signed token that names
-one analysis** and its organization. The agent passes it back on every lookup,
-and the **database** verifies it: the signing key is registered with Supabase,
-and the policies give such a token that one analysis's rows, read-only. The
-agent never holds a key that bypasses row-level security, and never learns
-which analysis it's reading.
+### The agent
+The agent runs **inside the app**, in the request that answers the question:
+a short loop over the app's one AI client. The model sees six lookups (a
+summary, path search, files by role, a file's neighbours, a walk in either
+direction, and the route table) and nothing else, and it **can't answer a
+turn until it has made at least one lookup**. That's enforced by the loop,
+which only offers the model "call a lookup" until one has been made. A run
+that keeps looking things up stops after 12 lookups and says so. The panel
+sends the recent turns with each question, so a follow-up like "what breaks
+if I change that?" knows what "that" is; conversations aren't stored.
+
+Each question mints a **10-minute signed token that names one analysis** and
+its organization, and every lookup reads through it. The **database** verifies
+it: the signing key is registered with Supabase, and the policies give such a
+token that one analysis's rows, read-only. Nothing in the agent's path holds
+a key that bypasses row-level security.
 
 ### Every AI call is traced and cached
 One place constructs the AI client (`lib/ai/client.ts`), wrapped for LangSmith
@@ -193,11 +200,11 @@ be checked rather than assumed.
 | Identity & teams | Clerk (organizations, GitHub/Google/email sign-in) |
 | Database | Supabase Postgres, row-level security, Realtime |
 | Model | Gemini `gemini-3.5-flash-lite` through the OpenAI SDK pointed at Gemini's OpenAI-compatible endpoint (free tier) |
-| Agent | Managed Deep Agents (`managed-deepagents`) on LangGraph, deployed to LangSmith |
+| Agent | A tool-calling loop on the same client, inside the app (no agent framework) |
 | Tracing & evals | LangSmith |
 | Styling | Tailwind CSS v4, IBM Plex Sans + Mono |
-| Package manager | pnpm (workspace: the app plus `agent/`) |
-| Hosting | Vercel (app), LangSmith (agent) |
+| Package manager | pnpm |
+| Hosting | Vercel |
 
 ## Repository layout
 
@@ -207,8 +214,7 @@ app/                    Next.js routes
   start/route.ts        /start?url=…  — the landing page's form, through sign-in
   (workspace)/          signed-in pages and server actions
     analyses/[id]/      progress page, then the map
-  api/ask/              streams agent answers to the Ask panel
-  api/agent-tools/      the agent's read-only lookups (bearer token)
+  api/ask/              runs the agent and streams its lookups and answer
   api/webhooks/clerk/   mirrors Clerk organizations into Postgres
 components/
   landing/              landing page and its drawings
@@ -220,9 +226,8 @@ lib/
   pipeline/             fetch → parse → label → store
   map/                  pure graph functions: fold, layout, reach, routes, insights
   ai/                   the one AI client, prompts, cache, explain, classify, grounding check
-  agent/                lookup tools, analysis-scoped token, stream relay
+  agent/                the agent loop, its six lookups, the analysis-scoped token
   supabase/             server, browser, admin and scoped clients + generated types
-agent/                  the agent service (instructions, tools, middleware)
 evals/                  LangSmith evaluations
 supabase/migrations/    schema, policies and indexes
 proxy.ts                Clerk route protection
@@ -265,19 +270,13 @@ Apply the migrations in `supabase/migrations/` in order (Supabase CLI
   tunnel such as ngrok.
 
 ### 4. Environment
-Create `.env.local` (see [Environment variables](#environment-variables)) and
-`agent/.env` with `LANGSMITH_API_KEY`, `GOOGLE_API_KEY` and
-`CODE_MERIDIAN_URL=http://localhost:3000`.
+Create `.env.local` (see [Environment variables](#environment-variables)).
 
 ### 5. Run
 ```bash
-pnpm dev                                                   # the app, http://localhost:3000
-cd agent && npx mda dev --no-browser --port 2024 --no-reload   # the agent, for Ask
+pnpm dev    # http://localhost:3000
 ```
-The agent server listens on `::1`, so the app reaches it at
-`http://localhost:2024` (the default when `AGENT_URL` is unset). It doesn't
-reload: restart it after editing anything in `agent/`. Without it the map,
-the pane and explanations all work, and Ask says the agent isn't reachable.
+That's everything, Ask included.
 
 ## Environment variables
 
@@ -297,13 +296,10 @@ of anything missing.
 | `NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL` | app | `/` |
 | `NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL` | app | `/` |
 | `GEMINI_API_KEY` | app, server only | Explanations and labels |
-| `LANGSMITH_API_KEY` | app + agent | Tracing, evals, and calling the agent |
+| `LANGSMITH_API_KEY` | app | Tracing and evals |
 | `LANGSMITH_TRACING` | app | `true` to record traces |
 | `LANGSMITH_PROJECT` | app | LangSmith project name |
 | `AGENT_JWT_PRIVATE_JWK` | app, server only | ES256 private key (JWK) that signs the agent's analysis-scoped token |
-| `AGENT_URL` | app, optional | The agent's URL; defaults to `http://localhost:2024` |
-| `GOOGLE_API_KEY` | agent | Gemini key for the agent's model |
-| `CODE_MERIDIAN_URL` | agent | The app's URL, where the agent sends its lookups |
 
 ## Scripts
 
@@ -341,25 +337,18 @@ judging a model**.
   are phrase lists, and they say so: a 1 means "none of these phrases found",
   not "proved absent".
 
-The evals need the app's database and, for `eval:agent`, the agent running.
+The evals need only the app's database and the model.
 
 ## Deployment
 
-The app runs on **Vercel** (Hobby), the agent on **LangSmith** (`mda deploy`).
-They call each other, so the order matters:
+One deployable application, on **Vercel** (Hobby):
 
 1. **Vercel:** import the GitHub repository (framework Next.js, root
    directory the repository root, pnpm detected from the lockfile). Add every
-   app variable from the table above except `AGENT_URL`, and deploy. Note the
-   production URL.
+   variable from the table above, for Production and Preview, and deploy.
 2. **Clerk:** add a webhook endpoint at `<vercel URL>/api/webhooks/clerk`
-   (`organization.created`, `organization.deleted`) and set its signing secret
-   as `CLERK_WEBHOOK_SIGNING_SECRET` in Vercel.
-3. **Agent:** in `agent/`, create `.env.production` with `LANGSMITH_API_KEY`,
-   `GOOGLE_API_KEY` and `CODE_MERIDIAN_URL=<vercel URL>`, then run
-   `npx mda deploy --env-file .env.production`. It prints the agent's server
-   URL.
-4. **Vercel:** set `AGENT_URL` to that URL and redeploy.
+   (`organization.created`, `organization.deleted`), set its signing secret
+   as `CLERK_WEBHOOK_SIGNING_SECRET` in Vercel, and redeploy.
 
 An analysis runs inside the request that started it (`after()`), so it gets
 that function's time budget: **300 seconds** on Vercel Hobby (`maxDuration`

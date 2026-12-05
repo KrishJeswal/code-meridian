@@ -34,14 +34,3 @@ export function mintAnalysisToken(input: { orgId: string; analysisId: string; us
   const sig = sign("sha256", Buffer.from(`${head}.${body}`), { key, dsaEncoding: "ieee-p1363" }).toString("base64url");
   return `${head}.${body}.${sig}`;
 }
-
-// Read without verifying: the database verifies the signature on every query,
-// so a forged token reads nothing. This only says which analysis to load.
-export function analysisIdOf(token: string): string | null {
-  try {
-    const payload = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as { analysis_id?: unknown };
-    return typeof payload.analysis_id === "string" ? payload.analysis_id : null;
-  } catch {
-    return null;
-  }
-}

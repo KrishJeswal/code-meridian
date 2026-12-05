@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { coverageSummary } from "../map/coverage";
 import { reach } from "../map/reach";
 import type { MapEdge, MapFile } from "../map/view";
-import { eventsFromUpdate, humanError, summariseResult } from "./relay";
+import { MAX_LOOKUPS, runAgent, type Complete } from "./agent";
+import { humanError, summariseResult, type AskEvent } from "./relay";
 import { runTool, type AnalysisData } from "./tools";
 
 const f = (path: string, role: string | null = null): MapFile => ({
@@ -51,18 +52,60 @@ test("the walk tool is the canvas's walk, with depth clamped to 1-4", () => {
   assert.deepEqual(w.levels.map((l) => l.files), reach(DATA.edges, "lib/db.ts", "dependents", 4).levels);
 });
 
-test("the relay turns agent updates into call, result and answer events, in order", () => {
-  const events = eventsFromUpdate({
-    model_request: { messages: [{ type: "ai", content: "", tool_calls: [{ id: "c1", name: "search_files", args: { query: "auth" } }] }] },
-  }).concat(
-    eventsFromUpdate({ tools: { messages: [{ type: "tool", name: "search_files", tool_call_id: "c1", content: JSON.stringify({ total: 9, files: [] }) }] } }),
-    eventsFromUpdate({ model_request: { messages: [{ type: "ai", content: [{ type: "text", text: "It's `lib/auth.ts`." }] }] } }),
+// A scripted model: each call returns the next message, and records what it
+// was asked to do.
+function scripted(...replies: { content?: string; calls?: { name: string; args: Record<string, unknown> }[] }[]) {
+  const choices: string[] = [];
+  let n = 0;
+  const complete: Complete = async ({ toolChoice }) => {
+    choices.push(toolChoice);
+    const r = replies[Math.min(n, replies.length - 1)];
+    n++;
+    return {
+      role: "assistant",
+      refusal: null,
+      content: r.content ?? null,
+      tool_calls: r.calls?.map((c, i) => ({ id: `c${n}-${i}`, type: "function" as const, function: { name: c.name, arguments: JSON.stringify(c.args) } })),
+    };
+  };
+  return { complete, choices };
+}
+
+async function ask(complete: Complete, question = "Where is auth?") {
+  const events: AskEvent[] = [];
+  await runAgent({ complete, lookup: (name, args) => runTool(DATA, name, args), history: [], question, selected: null, emit: (e) => events.push(e) });
+  return events;
+}
+
+test("the agent streams each lookup, then the answer, in order", async () => {
+  const m = scripted({ calls: [{ name: "search_files", args: { query: "db" } }] }, { content: "It's `lib/db.ts`." });
+  const events = await ask(m.complete);
+  assert.deepEqual(
+    events.map((e) => e.type),
+    ["call", "result", "answer"],
   );
-  assert.deepEqual(events, [
-    { type: "call", id: "c1", name: "search_files", args: { query: "auth" } },
-    { type: "result", id: "c1", name: "search_files", summary: "9 files" },
-    { type: "answer", text: "It's `lib/auth.ts`." },
-  ]);
   assert.equal(summariseResult("walk", JSON.stringify({ total: 12, levels: [{}, {}] })), "12 files within 2 steps");
   assert.match(humanError('429 [{"error":{"status":"RESOURCE_EXHAUSTED"}}]'), /15 requests a minute/);
+});
+
+test("the model must look something up before it may answer", async () => {
+  const m = scripted({ calls: [{ name: "summary", args: {} }] }, { content: "Done." });
+  await ask(m.complete);
+  assert.deepEqual(m.choices, ["required", "auto"]);
+  await assert.rejects(ask(scripted({ content: "From memory." }).complete), /without looking anything up/);
+});
+
+test("an unknown lookup is reported to the model, never run", async () => {
+  const m = scripted({ calls: [{ name: "read_file", args: { path: "lib/db.ts" } }] }, { content: "ok" });
+  const events = await ask(m.complete);
+  const result = events.find((e) => e.type === "result");
+  assert.ok(result && result.type === "result" && /no lookup called/.test(result.summary));
+});
+
+test("a run that keeps looking things up stops and says so", async () => {
+  const m = scripted({ calls: [{ name: "summary", args: {} }, { name: "summary", args: {} }, { name: "summary", args: {} }] });
+  const events = await ask(m.complete);
+  assert.equal(events.filter((e) => e.type === "call").length, MAX_LOOKUPS);
+  const last = events.at(-1);
+  assert.ok(last?.type === "error" && /more than 12 lookups/.test(last.message));
 });

@@ -15,6 +15,12 @@ const GEMINI_OPENAI_BASE = "https://generativelanguage.googleapis.com/v1beta/ope
 // cache key, so re-pinning invalidates only this model's cache.
 export const MODEL = "gemini-3.5-flash-lite";
 
+// The chat types the agent's loop is written against, re-exported so the
+// SDK itself is still only imported here.
+export type ChatMessageParam = OpenAI.Chat.Completions.ChatCompletionMessageParam;
+export type ChatMessage = OpenAI.Chat.Completions.ChatCompletionMessage;
+export type ChatTool = OpenAI.Chat.Completions.ChatCompletionTool;
+
 let client: OpenAI | null = null;
 let tracer: Client | null = null;
 

@@ -20,12 +20,13 @@ export interface Turn {
   done: boolean;
 }
 
+// The conversation lives here, for as long as the page does; each question
+// carries its recent finished turns so a follow-up can resolve "that".
 export interface Chat {
-  threadId: string | null;
   turns: Turn[];
 }
 
-export const EMPTY_CHAT: Chat = { threadId: null, turns: [] };
+export const EMPTY_CHAT: Chat = { turns: [] };
 
 const EXAMPLES = ["Where is authentication handled?", "Which files does everything depend on?", "What are the routes?"];
 
@@ -136,7 +137,12 @@ export function AskView(props: Props) {
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ analysisId: props.analysisId, threadId: chat.threadId, message: q, selected }),
+        body: JSON.stringify({
+          analysisId: props.analysisId,
+          message: q,
+          selected,
+          history: chat.turns.flatMap((t) => (t.answer ? [{ question: t.question, answer: t.answer }] : [])),
+        }),
       });
       if (!res.ok || !res.body) {
         const j = (await res.json().catch(() => ({}))) as { error?: string };
@@ -156,8 +162,7 @@ export function AskView(props: Props) {
           buf = buf.slice(i + 1);
           if (!line) continue;
           const e = JSON.parse(line) as AskEvent;
-          if (e.type === "thread") onChat((c) => ({ ...c, threadId: e.threadId }));
-          else if (e.type === "call") update((t) => ({ ...t, steps: [...t.steps, { id: e.id, name: e.name, args: e.args }] }));
+          if (e.type === "call") update((t) => ({ ...t, steps: [...t.steps, { id: e.id, name: e.name, args: e.args }] }));
           else if (e.type === "result") update((t) => ({ ...t, steps: t.steps.map((s) => (s.id === e.id && !s.summary ? { ...s, summary: e.summary } : s)) }));
           else if (e.type === "answer") update((t) => ({ ...t, answer: e.text }));
           else if (e.type === "error") update((t) => ({ ...t, error: e.message }));

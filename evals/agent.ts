@@ -1,7 +1,10 @@
 import { PROJECT } from "./env";
 import { Client } from "langsmith";
 import { evaluate } from "langsmith/evaluation";
+import { geminiComplete, runAgent } from "@/lib/agent/agent";
+import { loadForAgent } from "@/lib/agent/load";
 import { mintAnalysisToken } from "@/lib/agent/token";
+import { runTool } from "@/lib/agent/tools";
 import { checkPaths } from "@/lib/ai/grounding";
 import { db, ensureDataset } from "./data";
 
@@ -17,13 +20,13 @@ import { db, ensureDataset } from "./data";
 // The phrase lists are heuristics and say so: a hedge worded differently
 // passes. Read a 1 as "none of these found", not "proved absent".
 //
-// Needs the agent running (cd agent && npx mda dev). Each question is a new
-// conversation; questions are spaced so the agent's own model calls stay
-// under the free tier's 15 a minute.
+// Runs the app's own agent loop in this process, reading each analysis
+// through a minted analysis-scoped token exactly as /api/ask does. Needs only
+// the database. Each question is a new conversation; questions are spaced so
+// the model calls stay under the free tier's 15 a minute.
 //
 //   pnpm eval:agent
 
-const AGENT_URL = process.env.AGENT_URL ?? "http://localhost:2024";
 const GAP_MS = 30_000;
 
 const QUESTIONS: { repo: string; question: string; kind: "answerable" | "decline" | "bait" }[] = [
@@ -50,39 +53,28 @@ interface Run {
 }
 
 async function askOnce(analysisId: string, orgId: string, question: string): Promise<Run> {
-  const key = process.env.LANGSMITH_API_KEY ?? "";
-  const headers = { "content-type": "application/json", "x-api-key": key };
-  const thread = (await (await fetch(`${AGENT_URL}/threads`, { method: "POST", headers, body: JSON.stringify({ metadata: { eval: true } }) })).json()) as { thread_id: string };
-  const token = mintAnalysisToken({ orgId, analysisId, userId: "eval" });
-  const res = await fetch(`${AGENT_URL}/threads/${thread.thread_id}/runs/stream`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ assistant_id: "agent", input: { messages: [{ role: "user", content: question }] }, context: { token }, stream_mode: ["updates"] }),
-  });
   const run: Run = { calls: [], results: [], answer: "", error: null };
-  if (!res.ok || !res.body) return { ...run, error: `agent answered ${res.status}` };
-  const dec = new TextDecoder();
-  let buf = "";
-  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-    buf += dec.decode(chunk, { stream: true });
-    let i;
-    while ((i = buf.indexOf("\n\n")) !== -1) {
-      const raw = buf.slice(0, i);
-      buf = buf.slice(i + 2);
-      const event = /^event: (.*)$/m.exec(raw)?.[1];
-      const data = /^data: (.*)$/m.exec(raw)?.[1];
-      if (!data) continue;
-      if (event === "error") run.error = data.slice(0, 300);
-      if (event !== "updates") continue;
-      for (const u of Object.values(JSON.parse(data) as Record<string, { messages?: { type: string; content: unknown; tool_calls?: { name: string; args: unknown }[] }[] } | null>)) {
-        for (const m of u?.messages ?? []) {
-          const text = typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.map((c: { text?: string }) => c.text ?? "").join("") : "";
-          if (m.tool_calls?.length) run.calls.push(...m.tool_calls.map((c) => ({ name: c.name, args: c.args })));
-          else if (m.type === "tool") run.results.push(text);
-          else if (m.type === "ai" && text.trim()) run.answer = text.trim();
-        }
-      }
-    }
+  try {
+    const token = mintAnalysisToken({ orgId, analysisId, userId: "eval" });
+    const data = await loadForAgent(token, analysisId);
+    await runAgent({
+      complete: geminiComplete(),
+      lookup: (name, args) => {
+        const out = runTool(data, name, args);
+        run.results.push(JSON.stringify(out));
+        return out;
+      },
+      history: [],
+      question,
+      selected: null,
+      emit: (e) => {
+        if (e.type === "call") run.calls.push({ name: e.name, args: e.args });
+        else if (e.type === "answer") run.answer = e.text;
+        else if (e.type === "error") run.error = e.message;
+      },
+    });
+  } catch (e) {
+    run.error = e instanceof Error ? e.message : String(e);
   }
   return run;
 }
