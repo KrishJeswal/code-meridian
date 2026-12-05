@@ -216,6 +216,7 @@ app/                    Next.js routes
     analyses/[id]/      progress page, then the map
   api/ask/              runs the agent and streams its lookups and answer
   api/webhooks/clerk/   mirrors Clerk organizations into Postgres
+  api/keepalive/        daily query so the free Supabase project never pauses
 components/
   landing/              landing page and its drawings
   workspace/            top bar and the repositories list
@@ -231,6 +232,7 @@ lib/
 evals/                  LangSmith evaluations
 supabase/migrations/    schema, policies and indexes
 proxy.ts                Clerk route protection
+vercel.json             the daily keep-alive cron
 ```
 
 ## Running it locally
