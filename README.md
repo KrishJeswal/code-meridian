@@ -300,6 +300,7 @@ of anything missing.
 | `LANGSMITH_TRACING` | app | `true` to record traces |
 | `LANGSMITH_PROJECT` | app | LangSmith project name |
 | `AGENT_JWT_PRIVATE_JWK` | app, server only | ES256 private key (JWK) that signs the agent's analysis-scoped token |
+| `CRON_SECRET` | deployment only | Authenticates Vercel's daily keep-alive call (see below) |
 
 ## Scripts
 
@@ -349,6 +350,12 @@ One deployable application, on **Vercel** (Hobby):
 2. **Clerk:** add a webhook endpoint at `<vercel URL>/api/webhooks/clerk`
    (`organization.created`, `organization.deleted`), set its signing secret
    as `CLERK_WEBHOOK_SIGNING_SECRET` in Vercel, and redeploy.
+
+**Keep-alive.** Supabase pauses a free project after a week without database
+activity, which would take a public deployment down. `vercel.json` schedules
+a daily call to `/api/keepalive`, which runs one count query. Set
+`CRON_SECRET` to a long random value in Vercel; the endpoint refuses calls
+without it.
 
 An analysis runs inside the request that started it (`after()`), so it gets
 that function's time budget: **300 seconds** on Vercel Hobby (`maxDuration`

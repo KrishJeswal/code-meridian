@@ -8,6 +8,8 @@ const isPublic = createRouteMatcher([
   "/sign-up(.*)",
   // Called by Clerk, not a browser; authenticated by its Svix signature.
   "/api/webhooks/clerk",
+  // Called by Vercel's cron, not a browser; authenticated by CRON_SECRET.
+  "/api/keepalive",
 ]);
 
 // Protection happens here rather than in pages so a signed-out request is
