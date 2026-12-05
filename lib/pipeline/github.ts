@@ -1,7 +1,7 @@
-import { spawn } from "node:child_process";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
+import { extract } from "tar";
 import type { RepoRef } from "./repo-url";
 
 // Public repositories only, fetched anonymously: no token is requested,
@@ -49,9 +49,9 @@ export async function locate(ref: RepoRef): Promise<Located> {
   return { sha, branch };
 }
 
-// Extraction uses the system tar (bsdtar on macOS and Windows 10+), which
-// refuses absolute paths and ".." entries by default. The top folder GitHub
-// wraps the archive in is stripped.
+// Unpacked in-process with node-tar: serverless hosts don't ship a tar
+// binary. node-tar refuses absolute paths and ".." entries unless told
+// otherwise. The top folder GitHub wraps the archive in is stripped.
 export async function downloadArchive(ref: RepoRef, sha: string, dest: string): Promise<number> {
   const res = await fetch(`https://codeload.github.com/${ref.owner}/${ref.name}/tar.gz/${sha}`, { headers: HEADERS });
   if (!res.ok || !res.body) throw new FetchError(`Downloading the archive failed: ${res.status} ${res.statusText}.`);
@@ -65,23 +65,12 @@ export async function downloadArchive(ref: RepoRef, sha: string, dest: string): 
       else done(null, chunk);
     },
   });
-  const tar = spawn("tar", ["-xzf", "-", "-C", dest, "--strip-components=1"], { stdio: ["pipe", "ignore", "pipe"] });
-  let stderr = "";
-  tar.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
-  const exited = new Promise<number | null>((resolve, reject) => {
-    tar.on("error", (e) => reject(new FetchError(`Couldn't run tar to unpack the archive: ${e.message}`)));
-    tar.on("close", resolve);
-  });
-
   try {
-    await pipeline(Readable.fromWeb(res.body as WebReadableStream<Uint8Array>), limit, tar.stdin);
+    await pipeline(Readable.fromWeb(res.body as WebReadableStream<Uint8Array>), limit, extract({ cwd: dest, strip: 1, gzip: true }));
   } catch (e) {
-    tar.kill();
-    await exited.catch(() => null);
-    throw e;
+    if (e instanceof FetchError) throw e;
+    throw new FetchError(`Unpacking the archive failed: ${e instanceof Error ? e.message : String(e)}`);
   }
-  const code = await exited;
-  if (code !== 0) throw new FetchError(`Unpacking the archive failed (tar exit ${code}): ${stderr.trim().slice(0, 300)}`);
   return bytes;
 }
 
