@@ -15,24 +15,19 @@ function formatTime(iso: string): string {
   return `${iso.slice(0, 16).replace("T", " ")} UTC`;
 }
 
-const th = "h-7 px-3 font-normal whitespace-nowrap";
-const td = "px-3 py-1.5 whitespace-nowrap";
+const th = "h-9 px-4 font-normal whitespace-nowrap";
+const td = "px-4 py-3 whitespace-nowrap";
 
 async function OrganizationHeader() {
   const { orgId, sessionClaims } = await auth();
   if (!orgId) return null;
   return (
-    <div className="flex min-w-0 items-baseline gap-3">
-      <h1 className="truncate text-[15px] font-semibold tracking-[-0.01em]">
-        {sessionClaims?.org_name ?? (
-          <span className="font-normal text-text-muted">
-            session token has no org_name claim
-          </span>
-        )}
-      </h1>
-      <span className="truncate font-mono text-[11px] text-text-faint">
-        {orgId}
-      </span>
+    <div className="flex min-w-0 flex-col gap-1">
+      <h1 className="text-xl font-semibold tracking-[-0.015em]">Repositories</h1>
+      <p className="truncate text-xs text-text-muted">
+        {sessionClaims?.org_name ?? "session token has no org_name claim"}
+        <span className="ml-2 font-mono text-[11px] text-text-faint">{orgId}</span>
+      </p>
     </div>
   );
 }
@@ -54,22 +49,25 @@ async function AnalysesList() {
     .order("created_at", { ascending: false })
     .limit(LIST_LIMIT);
 
-  if (error) throw new Error(`Loading analyses failed: ${error.message}`);
+  if (error) throw new Error(`Loading repositories failed: ${error.message}`);
 
   if (data.length === 0) {
     return (
-      <p className="px-3 py-8 text-text-muted">
-        This organization hasn&apos;t analysed a repository yet. Paste a public
-        GitHub URL above.
-      </p>
+      <div className="rounded-lg border border-dashed border-border-strong px-6 py-14 text-center">
+        <p className="text-sm font-medium">No repositories yet</p>
+        <p className="mt-1 text-xs text-text-muted">
+          Paste a public GitHub URL above to draw your first map.
+        </p>
+      </div>
     );
   }
 
   return (
     <>
+      <div className="overflow-x-auto rounded-lg border border-border bg-surface-raised">
       <table className="w-full border-collapse text-left">
-        <thead className="sticky top-0 z-10 bg-surface-sunken text-[11px] text-text-muted">
-          <tr className="shadow-[inset_0_-1px_0_var(--border)]">
+        <thead className="text-[11px] text-text-muted">
+          <tr className="border-b border-border">
             <th className={th}>Repository</th>
             <th className={th}>Commit</th>
             <th className={th}>State</th>
@@ -83,9 +81,9 @@ async function AnalysesList() {
           {data.map((a) => (
             <tr
               key={a.id}
-              className="border-b border-border align-top hover:bg-surface-raised"
+              className="border-b border-border align-top last:border-b-0 hover:bg-surface-hover"
             >
-              <td className={`${td} font-mono text-xs font-medium`}>
+              <td className={`${td} font-mono text-[13px] font-medium`}>
                 {a.project ? (
                   <Link href={`/analyses/${a.id}`} className="hover:text-accent">
                     <span className="text-text-muted">
@@ -139,8 +137,9 @@ async function AnalysesList() {
           ))}
         </tbody>
       </table>
+      </div>
       {data.length === LIST_LIMIT ? (
-        <p className="px-3 py-2 text-[11px] text-text-muted">
+        <p className="px-1 pt-3 text-[11px] text-text-muted">
           Showing the {LIST_LIMIT} most recent.
         </p>
       ) : null}
@@ -152,20 +151,20 @@ async function AnalysesList() {
 // into the landing page that couldn't be analysed).
 export function Dashboard({ notice }: { notice: string | null }) {
   return (
-    <section className="flex min-h-full flex-col">
-      <div className="flex h-11 shrink-0 items-center justify-between gap-6 border-b border-border px-3">
+    <section className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 px-6 py-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <Suspense>
           <OrganizationHeader />
         </Suspense>
         <AnalyseForm />
       </div>
       {notice ? (
-        <p role="alert" className="border-b border-border px-3 py-2 text-xs text-text-muted">
+        <p role="alert" className="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-text">
           {notice}
         </p>
       ) : null}
       <Suspense
-        fallback={<p className="px-3 py-8 text-text-muted">Loading analyses…</p>}
+        fallback={<p className="py-8 text-text-muted">Loading repositories…</p>}
       >
         <AnalysesList />
       </Suspense>

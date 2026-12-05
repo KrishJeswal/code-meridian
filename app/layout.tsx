@@ -37,7 +37,7 @@ const clerkAppearance = {
     colorNeutral: "var(--text)",
     fontFamily: "var(--font-plex-sans)",
     fontSize: "13px",
-    borderRadius: "4px",
+    borderRadius: "8px",
   },
 };
 

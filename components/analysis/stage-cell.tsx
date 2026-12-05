@@ -11,8 +11,10 @@ export function StageCell({ id, initial, stale, error }: { id: string; initial: 
   const unfinished = initial.status === "queued" || initial.status === "running";
   const { state, channelError } = useStage(id, initial, unfinished && !stale);
   const s = label(state.stage);
+  const tone = stale ? "bg-text-faint" : state.status === "failed" ? "bg-danger" : state.status === "complete" ? "bg-ok" : "bg-accent";
   return (
     <>
+      <span aria-hidden className={`mr-2 inline-block size-1.5 -translate-y-px rounded-full align-middle ${tone}`} />
       {stale ? (
         <>
           stale <span className="text-text-muted">· {state.status}{s ? ` at ${s.toLowerCase()}` : ""}, no progress for over 5 minutes</span>
@@ -28,7 +30,7 @@ export function StageCell({ id, initial, stale, error }: { id: string; initial: 
         state.status
       )}
       {state.status === "failed" && (error ?? state.message) ? (
-        <div className="mt-0.5 max-w-[48ch] whitespace-normal text-[11px] leading-snug text-text-muted">{error ?? state.message}</div>
+        <div className="mt-1 w-[36ch] pl-3.5 whitespace-normal text-[11px] leading-snug text-text-muted">{error ?? state.message}</div>
       ) : null}
       {channelError ? <div className="mt-0.5 text-[11px] text-text-muted">Live updates unavailable: {channelError}</div> : null}
     </>

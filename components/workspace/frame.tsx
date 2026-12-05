@@ -8,14 +8,14 @@ import { Wordmark } from "@/components/meridian-mark";
 export function WorkspaceFrame({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-10 shrink-0 items-center gap-3 border-b border-border bg-surface-raised px-3">
-        <Link href="/" aria-label="Code Meridian: all analyses">
+      <header className="flex h-11 shrink-0 items-center gap-3 border-b border-border bg-surface-sunken px-4">
+        <Link href="/" aria-label="Code Meridian: all repositories" className="rounded-md px-1 py-0.5 hover:bg-surface-hover">
           <Wordmark />
         </Link>
         <span className="h-4 w-px bg-border-strong" aria-hidden />
         <OrganizationSwitcher hidePersonal afterCreateOrganizationUrl="/" afterSelectOrganizationUrl="/" afterLeaveOrganizationUrl="/" />
-        <Link href="/" className="text-xs text-text-muted hover:text-text">
-          Analyses
+        <Link href="/" className="rounded-md px-2 py-1 text-xs text-text-muted hover:bg-surface-hover hover:text-text">
+          Repositories
         </Link>
         <div className="ml-auto flex items-center gap-3">
           <UserButton />

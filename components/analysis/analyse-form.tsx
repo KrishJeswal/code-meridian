@@ -22,12 +22,12 @@ export function AnalyseForm() {
         autoComplete="off"
         placeholder="github.com/owner/repository"
         aria-label="Public GitHub repository URL"
-        className="h-7 w-80 rounded-sm border border-border-strong bg-surface-sunken px-2 font-mono text-xs placeholder:text-text-faint focus:border-accent focus:outline-none"
+        className="h-8 w-80 rounded-md border border-border-strong bg-surface-sunken px-2.5 font-mono text-xs placeholder:text-text-faint focus:border-accent focus:outline-none"
       />
       <button
         type="submit"
         disabled={pending}
-        className="h-7 rounded-sm bg-accent px-3 text-xs font-medium text-accent-contrast disabled:opacity-60"
+        className="h-8 rounded-md bg-accent px-3.5 text-xs font-medium text-accent-contrast hover:brightness-110 disabled:opacity-60"
       >
         {pending ? "Starting…" : "Analyse"}
       </button>

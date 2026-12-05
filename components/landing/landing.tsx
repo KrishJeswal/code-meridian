@@ -13,7 +13,9 @@ const lede = "text-[15px] leading-relaxed text-text-muted";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="border-t border-border py-24 md:py-32">
+    // One screen per section, under the sticky header; content centred.
+    // min-h, not h: on a phone the content outgrows the screen.
+    <section className="flex min-h-[calc(100svh-3.5rem)] items-center border-t border-border py-16">
       <div className={column}>
         <h2 className={h2}>{title}</h2>
         {children}
@@ -38,9 +40,9 @@ function HeroForm() {
         spellCheck={false}
         autoComplete="off"
         placeholder="github.com/owner/repository"
-        className="h-11 min-w-0 flex-1 rounded-sm border border-border-strong bg-surface-sunken px-3 font-mono text-sm placeholder:text-text-faint focus:border-accent focus:outline-none"
+        className="h-11 min-w-0 flex-1 rounded-lg border border-border-strong bg-surface-sunken px-3.5 font-mono text-sm placeholder:text-text-faint focus:border-accent focus:outline-none"
       />
-      <button type="submit" className="h-11 rounded-sm bg-accent px-5 text-sm font-medium text-accent-contrast">
+      <button type="submit" className="h-11 rounded-lg bg-accent px-5 text-sm font-semibold text-accent-contrast hover:brightness-110">
         Draw the map
       </button>
     </form>
@@ -71,25 +73,15 @@ const FRAMEWORKS = [
   { name: "NestJS", reads: "Controllers, services, modules and entities by file name. Routes come from the controller and method decorators together." },
   { name: "Express", reads: "Routers, controllers, middleware, services and models by folder. Routes aren't read: Express assembles them at runtime." },
   { name: "React", reads: "Entry files, components and hooks by naming convention." },
-  { name: "Anything else", reads: "Still drawn in full, every import and every edge. Files just aren't sorted by role." },
-];
-
-const DOESNT = [
-  { title: "No scores, grades or “issues found”.", why: "It explains a codebase; it doesn't review one. A number gets argued with instead of read." },
-  { title: "No guessed connections.", why: "A line on the map is an import that resolved to a real file. Anything that didn't resolve is counted and named, never drawn." },
-  { title: "No approximate routes.", why: "A route appears only when its method and its full path are both in the code. A wrong route is worse than none." },
-  { title: "No model deciding the structure.", why: "The parser decides what's connected. The model explains what it was shown and answers by looking things up, one visible step at a time." },
-  { title: "No private repositories.", why: "Reading them would mean asking for a token and keeping it." },
-  { title: "TypeScript and JavaScript only.", why: "One language family, done properly." },
 ];
 
 export function Landing() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <header className="sticky top-0 z-10 border-b border-border bg-surface/95">
+      <header className="sticky top-0 z-10 border-b border-border bg-surface/80 backdrop-blur">
         <div className={`${column} flex h-14 items-center justify-between`}>
           <Wordmark />
-          <Link href="/sign-in" className="rounded-sm border border-border-strong px-3 py-1.5 text-xs font-medium hover:border-text-faint">
+          <Link href="/sign-in" className="rounded-md border border-border-strong px-3 py-1.5 text-xs font-medium hover:border-text-faint hover:bg-surface-hover">
             Sign in
           </Link>
         </div>
@@ -107,7 +99,14 @@ export function Landing() {
             </p>
             <HeroForm />
           </div>
-          <MapFigure />
+          {/* A soft pool of the accent behind the drawing: the one place the
+              page uses atmosphere, so the map reads as the subject. */}
+          <div className="relative">
+            <div aria-hidden className="pointer-events-none absolute inset-[-10%] rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--accent)_14%,transparent),transparent)]" />
+            <div className="relative rounded-2xl border border-border bg-surface-raised/60 p-4 sm:p-6">
+              <MapFigure />
+            </div>
+          </div>
         </section>
 
         <Section title="What it does">
@@ -120,48 +119,45 @@ export function Landing() {
                 lookup it makes before it answers.
               </p>
             </div>
-            <ReachFigure />
+            <div className="rounded-2xl border border-border bg-surface-raised/60 p-4 sm:p-6">
+              <ReachFigure />
+            </div>
           </div>
         </Section>
 
         <Section title="How it works">
-          <div className="mt-12 grid items-start gap-16 lg:grid-cols-2 lg:gap-20">
+          <div className="mt-12 grid items-stretch gap-6 lg:grid-cols-2">
             {/* A real sequence, so it's numbered. */}
-            <ol className="flex max-w-[46ch] flex-col gap-8">
+            <ol className="grid gap-3 sm:grid-cols-2">
               {STEPS.map((s, i) => (
-                <li key={s.title} className="grid grid-cols-[2rem_1fr] gap-x-3">
-                  <span className="font-mono text-sm text-text-faint">{i + 1}</span>
-                  <div>
+                <li key={s.title} className="flex flex-col gap-2 rounded-xl border border-border bg-surface-raised/60 p-5">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border-strong font-mono text-[11px] text-text-muted">{i + 1}</span>
                     <h3 className="text-[15px] font-medium">{s.title}</h3>
-                    <p className={`${lede} mt-1`}>{s.body}</p>
                   </div>
+                  <p className="text-sm leading-relaxed text-text-muted">{s.body}</p>
                 </li>
               ))}
             </ol>
-            <PipelineFigure />
+            <div className="flex items-center rounded-2xl border border-border bg-surface-raised/60 p-4 sm:p-6">
+              <PipelineFigure />
+            </div>
           </div>
         </Section>
 
         <Section title="Frameworks it understands">
-          <dl className="mt-12 flex max-w-[64ch] flex-col gap-7">
+          <dl className="mt-12 grid gap-3 sm:grid-cols-2">
             {FRAMEWORKS.map((f) => (
-              <div key={f.name} className="grid gap-1 sm:grid-cols-[9rem_1fr] sm:gap-6">
-                <dt className="font-mono text-sm text-text">{f.name}</dt>
-                <dd className={lede}>{f.reads}</dd>
+              <div key={f.name} className="flex flex-col gap-2 rounded-xl border border-border bg-surface-raised/60 p-5">
+                <dt className="font-mono text-sm font-medium text-text">{f.name}</dt>
+                <dd className="text-sm leading-relaxed text-text-muted">{f.reads}</dd>
               </div>
             ))}
           </dl>
-        </Section>
-
-        <Section title="What it deliberately doesn't do">
-          <ul className="mt-12 flex max-w-[64ch] flex-col gap-7">
-            {DOESNT.map((d) => (
-              <li key={d.title}>
-                <p className="text-[15px] font-medium">{d.title}</p>
-                <p className={`${lede} mt-1`}>{d.why}</p>
-              </li>
-            ))}
-          </ul>
+          <p className="mt-5 text-sm text-text-muted">
+            Any other TypeScript or JavaScript repository is still drawn in full, every import and every edge; its files just
+            aren&apos;t sorted by role.
+          </p>
         </Section>
       </main>
 

@@ -20,18 +20,18 @@ export function Progress({ id, repo, commit, initial, error, stale, rerun }: Pro
   const at = STAGES.findIndex((s) => s.stage === state.stage);
 
   return (
-    <section className="mx-auto flex max-w-xl flex-col gap-4 px-3 py-10">
+    <section className="mx-auto flex max-w-xl flex-col gap-5 px-6 py-14">
       <div className="flex items-baseline gap-3">
         <h1 className="font-mono text-[15px] font-semibold tracking-[-0.01em]">{repo}</h1>
         {commit ? <span className="font-mono text-[11px] text-text-faint">{commit.slice(0, 7)}</span> : null}
       </div>
 
-      <ol className="flex flex-col border-y border-border">
+      <ol className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface-raised">
         {STAGES.map((s, i) => {
           const done = state.status === "running" ? i < at : failed ? i < at : false;
           const current = i === at && (state.status === "running" || failed);
           return (
-            <li key={s.stage} className="flex min-h-8 items-baseline gap-3 border-b border-border py-1.5 last:border-b-0">
+            <li key={s.stage} className="flex min-h-10 items-baseline gap-3 border-b border-border px-4 py-2.5 last:border-b-0">
               <span className="w-4 shrink-0 font-mono text-xs text-text-muted" aria-hidden>
                 {done ? "✓" : current ? (failed ? "×" : "›") : ""}
               </span>
@@ -61,7 +61,7 @@ export function Progress({ id, repo, commit, initial, error, stale, rerun }: Pro
 
       {failed || stale ? (
         <form action={rerun}>
-          <button type="submit" className="h-7 rounded-sm bg-accent px-3 text-xs font-medium text-accent-contrast">
+          <button type="submit" className="h-8 rounded-md bg-accent px-3.5 text-xs font-medium text-accent-contrast hover:brightness-110">
             Re-run analysis
           </button>
         </form>

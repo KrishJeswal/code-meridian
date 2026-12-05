@@ -7,26 +7,34 @@
 :root {
   color-scheme: dark;
 
-  --surface-sunken: #08090a;
-  --surface: #0e0f11;
-  --surface-raised: #16171a;
-  --border: #24252a;
-  --border-strong: #34353c;
-  --text: #e6e6ea;
-  --text-muted: #8e8f99;
-  --text-faint: #5f6069;
-  --accent: #5b93ff;
-  --accent-contrast: #ffffff;
+  /* Cool blue-greys rather than neutral greys: softer on the eye over an
+     hour, and the accent sits in the same family. */
+  --surface-sunken: #0a0c10;
+  --surface: #0e1015;
+  --surface-raised: #151820;
+  --surface-hover: #1b1f29;
+  --border: #222733;
+  --border-strong: #313848;
+  --text: #e7e9ef;
+  --text-muted: #969db0;
+  --text-faint: #616a7e;
+  --accent: #6d9dff;
+  --accent-contrast: #0a0c10;
 
   /* Direction relative to a selection: what flows into it, what it uses. */
   --incoming: #4ade80;
   --outgoing: #fbbf24;
+
+  /* Outcome of a run. */
+  --ok: #4ade80;
+  --danger: #f87171;
 }
 
 @theme inline {
   --color-surface-sunken: var(--surface-sunken);
   --color-surface: var(--surface);
   --color-surface-raised: var(--surface-raised);
+  --color-surface-hover: var(--surface-hover);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-text: var(--text);
@@ -36,6 +44,8 @@
   --color-accent-contrast: var(--accent-contrast);
   --color-incoming: var(--incoming);
   --color-outgoing: var(--outgoing);
+  --color-ok: var(--ok);
+  --color-danger: var(--danger);
   --font-sans: var(--font-plex-sans);
   --font-mono: var(--font-plex-mono);
 }
@@ -45,6 +55,22 @@ body {
   color: var(--text);
   font-family: var(--font-plex-sans), system-ui, sans-serif;
   font-feature-settings: "tnum" 1;
+}
+
+/* Colour changes ease in; nothing changes position or size. */
+a,
+button,
+input {
+  transition-property: color, background-color, border-color, box-shadow, opacity;
+  transition-duration: 120ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  a,
+  button,
+  input {
+    transition: none;
+  }
 }
 
 ::selection {

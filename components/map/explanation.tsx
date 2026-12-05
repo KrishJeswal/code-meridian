@@ -111,7 +111,7 @@ export function ExplanationView(props: Props) {
     return (
       <>
         <div className="px-3 py-4">
-          <button type="button" onClick={props.onExplain} className="h-7 rounded-sm bg-accent px-3 text-xs font-medium text-accent-contrast">
+          <button type="button" onClick={props.onExplain} className="h-8 rounded-md bg-accent px-3.5 text-xs font-medium text-accent-contrast hover:brightness-110">
             Explain {what}
           </button>
           <p className="mt-2 text-[11px] text-text-muted">

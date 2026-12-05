@@ -29,12 +29,12 @@ export function Rail({
   );
 
   return (
-    <nav aria-label="File categories" className="flex flex-col overflow-y-auto border-r border-border bg-surface-raised">
-      <h2 className="flex items-baseline justify-between px-3 pt-3 pb-1.5 text-[11px] text-text-muted">
+    <nav aria-label="File categories" className="flex flex-col overflow-y-auto border-r border-border bg-surface-sunken pb-3">
+      <h2 className="flex items-baseline justify-between px-4 pt-4 pb-2 text-[11px] font-medium text-text-muted">
         <span>File roles</span>
         <span>{FRAMEWORK_NAMES[adapter] ?? adapter}</span>
       </h2>
-      <ul className="flex flex-col">
+      <ul className="flex flex-col gap-px px-2">
         {rows.map((row) => {
           const key = row.role ?? UNCLASSIFIED;
           const on = category === key;
@@ -42,18 +42,18 @@ export function Rail({
           return (
             <li key={key}>
               {row.group === "model" ? (
-                <h3 className="mt-2 border-t border-border px-3 pt-2 pb-1 text-[11px] text-text-muted">Labelled by the model</h3>
+                <h3 className="mt-3 border-t border-border px-2 pt-3 pb-1.5 text-[11px] font-medium text-text-muted">Labelled by the model</h3>
               ) : null}
               <button
                 type="button"
                 aria-pressed={on}
                 disabled={empty}
                 onClick={() => onCategory(on ? null : key)}
-                className={`flex h-7 w-full items-center gap-2 px-3 text-left ${
-                  on ? "bg-accent/12 text-accent" : empty ? "text-text-faint" : "hover:bg-surface-sunken"
+                className={`flex h-7 w-full items-center gap-2 rounded-md px-2 text-left ${
+                  on ? "bg-accent/12 text-accent" : empty ? "text-text-faint" : "hover:bg-surface-hover"
                 }`}
               >
-                <span aria-hidden className={`size-2 shrink-0 rounded-[2px] ${on ? "bg-accent" : empty ? "bg-border-strong" : "bg-text-faint"}`} />
+                <span aria-hidden className={`size-2 shrink-0 rounded-full ${on ? "bg-accent" : empty ? "bg-border-strong" : "bg-text-faint"}`} />
                 <span className="min-w-0 flex-1 truncate">{row.label}</span>
                 <span className={`font-mono text-xs ${on ? "text-accent" : empty ? "text-text-faint" : "text-text-muted"}`}>{row.count}</span>
               </button>

@@ -2,6 +2,8 @@
 
 import "@xyflow/react/dist/base.css";
 import {
+  Background,
+  BackgroundVariant,
   ReactFlow,
   ReactFlowProvider,
   getViewportForBounds,
@@ -204,7 +206,9 @@ function MapCanvas(props: CanvasProps) {
       onNodeMouseLeave={(_, node) => {
         if (node.type === "folder") onHover(null);
       }}
-    />
+    >
+      <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--border-strong)" />
+    </ReactFlow>
   );
 }
 

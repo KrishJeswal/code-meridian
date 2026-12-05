@@ -58,7 +58,7 @@ function MatchBadge({ count }: { count: number | null }) {
   return (
     <span
       title={`${count} ${count === 1 ? "file" : "files"} in the chosen category`}
-      className="pointer-events-none absolute -top-2 -right-2 z-10 rounded-[3px] border border-accent bg-surface px-1 font-mono text-[10px] leading-[14px] text-accent"
+      className="pointer-events-none absolute -top-2 -right-2 z-10 rounded-full border border-accent bg-surface px-1.5 font-mono text-[10px] leading-[14px] text-accent"
     >
       {count}
     </span>
@@ -94,8 +94,8 @@ export function FolderNode({ data }: NodeProps<FolderFlowNode>) {
           }
         }}
         title={`${f.dir}  ${f.files.length} files  ${fanText(f.fanIn, f.fanOut)}`}
-        className={`flex h-full w-full cursor-pointer items-center rounded-[4px] border bg-surface-raised px-3 font-mono text-xs whitespace-nowrap ${
-          hovered ? "border-accent" : "border-border hover:border-border-strong"
+        className={`flex h-full w-full cursor-pointer items-center rounded-md border bg-surface-raised px-3 font-mono text-xs whitespace-nowrap ${
+          hovered ? "border-accent bg-surface-hover" : "border-border-strong hover:border-text-faint hover:bg-surface-hover"
         }`}
       >
         {node.label}
@@ -252,7 +252,7 @@ export function PanelNode({ id, data }: NodeProps<PanelFlowNode>) {
         if (e.detail !== 0 && !pressedInside.current) e.stopPropagation();
         pressedInside.current = false;
       }}
-      className={`flex h-full w-full flex-col overflow-hidden rounded-[4px] border bg-surface-raised ${
+      className={`flex h-full w-full flex-col overflow-hidden rounded-md border bg-surface-raised shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)] ${
         folderSelected || hoverKey === node.id ? "border-accent" : "border-border-strong"
       } ${anyActive && count !== 0 ? "" : "opacity-35"}`}
     >
@@ -262,7 +262,7 @@ export function PanelNode({ id, data }: NodeProps<PanelFlowNode>) {
         onMouseEnter={() => data.onHover({ kind: "folder", dir: node.id })}
         onMouseLeave={() => data.onHover(null)}
         title="Close folder"
-        className="flex h-10 shrink-0 flex-col justify-center border-b border-border px-3 text-left hover:bg-surface-sunken"
+        className="flex h-10 shrink-0 flex-col justify-center border-b border-border bg-surface-hover/60 px-3 text-left hover:bg-surface-hover"
       >
         <span className="font-mono text-xs font-medium whitespace-nowrap">{node.label}</span>
         <span className="font-mono text-[11px] whitespace-nowrap text-text-muted">

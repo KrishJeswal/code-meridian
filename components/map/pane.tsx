@@ -69,7 +69,7 @@ export function Pane(props: PaneProps) {
       type="button"
       aria-pressed={asking}
       onClick={() => onAsking(!asking)}
-      className={`mb-1.5 ml-auto h-6 self-end rounded-sm px-2 text-[11px] ${asking ? "bg-accent/15 text-accent" : "text-text-muted hover:text-text"}`}
+      className={`ml-auto h-7 rounded-md border px-2.5 text-[11px] font-medium ${asking ? "border-border-strong text-text-muted hover:text-text" : "border-accent/40 bg-accent/10 text-accent hover:bg-accent/20"}`}
     >
       {asking ? "Close Ask" : "Ask"}
     </button>
@@ -77,8 +77,8 @@ export function Pane(props: PaneProps) {
   if (asking) {
     return (
       <aside aria-label="Ask" className="flex min-h-0 flex-col border-l border-border bg-surface-raised">
-        <div className="flex h-9 shrink-0 items-end border-b border-border px-3">
-          <span className="mb-2 text-xs font-medium">Ask about {props.repo.name}</span>
+        <div className="flex h-12 shrink-0 items-center border-b border-border px-3">
+          <span className="truncate text-xs font-medium">Ask about <span className="font-mono">{props.repo.name}</span></span>
           {askToggle}
         </div>
         <AskView
@@ -95,7 +95,8 @@ export function Pane(props: PaneProps) {
   }
   return (
     <aside aria-label="Details" className="flex min-h-0 flex-col border-l border-border bg-surface-raised">
-      <div role="tablist" aria-label="Detail view" className="flex h-9 shrink-0 items-end gap-4 border-b border-border px-3">
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
+      <div role="tablist" aria-label="Detail view" className="flex rounded-md border border-border bg-surface-sunken p-0.5">
         {(["structure", "explanation"] as const).map((t) => (
           <button
             key={t}
@@ -103,13 +104,14 @@ export function Pane(props: PaneProps) {
             role="tab"
             aria-selected={tab === t}
             onClick={() => onTab(t)}
-            className={`-mb-px h-8 border-b-2 text-xs ${
-              tab === t ? "border-accent font-medium text-text" : "border-transparent text-text-muted hover:text-text"
+            className={`h-6 rounded-[5px] px-2.5 text-xs ${
+              tab === t ? "bg-surface-hover font-medium text-text shadow-[0_1px_0_rgba(255,255,255,0.04)_inset]" : "text-text-muted hover:text-text"
             }`}
           >
             {t === "structure" ? "Structure" : "Explanation"}
           </button>
         ))}
+      </div>
         {askToggle}
       </div>
       <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto">
@@ -202,7 +204,7 @@ function PathList({
               onMouseLeave={() => props.onHover(null)}
               title={item.path}
               className={`flex h-6 w-full items-center gap-2 px-3 text-left font-mono text-xs ${
-                lit ? "bg-accent/10" : "hover:bg-surface-sunken"
+                lit ? "bg-accent/10" : "hover:bg-surface-hover"
               }`}
             >
               {/* The directory gives way before the file name does. */}
@@ -234,7 +236,7 @@ function RouteRows({ routes, props }: { routes: MapRoute[]; props: PaneProps }) 
               onMouseLeave={() => props.onHover(null)}
               title={`${r.method} ${r.path}\n${r.file}:${r.line}`}
               className={`flex min-h-6 w-full items-baseline gap-2 px-3 py-1 text-left font-mono text-xs ${
-                lit ? "bg-accent/10" : "hover:bg-surface-sunken"
+                lit ? "bg-accent/10" : "hover:bg-surface-hover"
               }`}
             >
               <span className="w-14 shrink-0 text-[11px] text-text-muted">{r.method}</span>
@@ -486,7 +488,7 @@ function FolderView(props: PaneProps & { dir: string }) {
         <ul>
           {detail.kinds.map((k) => (
             <li key={k.kind} className="flex h-6 items-center gap-2 px-3">
-              <span aria-hidden className="size-2 shrink-0 rounded-[2px] bg-text-faint" />
+              <span aria-hidden className="size-2 shrink-0 rounded-full bg-text-faint" />
               <span className="flex-1">{k.kind}</span>
               <span className="font-mono text-xs text-text-muted">{fmt(k.count)}</span>
             </li>
@@ -526,7 +528,7 @@ function Walks(props: PaneProps & { path: string }) {
               type="button"
               aria-pressed={on}
               onClick={() => setWalk(on ? null : { direction: w.direction, depth: DEFAULT_DEPTH })}
-              className={`h-6 rounded-[3px] border px-2 text-xs ${
+              className={`h-6 rounded-md border px-2 text-xs ${
                 on ? "border-accent bg-accent/12 text-accent" : "border-border-strong hover:bg-surface-sunken"
               }`}
             >
@@ -550,7 +552,7 @@ function Walks(props: PaneProps & { path: string }) {
             <button
               type="button"
               onClick={() => setWalk({ direction: walk.direction, depth: walk.depth + 1 })}
-              className="mx-3 mt-1 h-6 rounded-[3px] border border-border-strong px-2 text-xs hover:bg-surface-sunken"
+              className="mx-3 mt-1 h-6 rounded-md border border-border-strong px-2 text-xs hover:bg-surface-hover"
             >
               One level deeper
             </button>

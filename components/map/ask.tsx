@@ -177,10 +177,10 @@ export function AskView(props: Props) {
         {chat.turns.length === 0 ? (
           <div className="text-xs text-text-muted">
             <p>Ask about this repository. Every answer is looked up in the import graph; each lookup shows as it happens.</p>
-            <ul className="mt-3 flex flex-col gap-1.5">
+            <ul className="mt-3 flex flex-col gap-2">
               {EXAMPLES.map((q) => (
                 <li key={q}>
-                  <button type="button" onClick={() => void ask(q)} className="text-left text-accent hover:underline">
+                  <button type="button" onClick={() => void ask(q)} className="w-full rounded-md border border-border px-3 py-2 text-left text-text hover:border-accent/50 hover:bg-surface-hover">
                     {q}
                   </button>
                 </li>
@@ -191,7 +191,7 @@ export function AskView(props: Props) {
         <div className="flex flex-col gap-5">
           {chat.turns.map((t, i) => (
             <section key={i} className="flex flex-col gap-2">
-              <p className="text-xs font-medium">{t.question}</p>
+              <p className="self-end rounded-lg rounded-br-sm bg-surface-hover px-3 py-2 text-xs font-medium">{t.question}</p>
               {t.steps.length > 0 ? (
                 <ol className="flex flex-col gap-0.5 border-l border-border-strong pl-2 text-[11px] text-text-muted">
                   {t.steps.map((s) => (
@@ -232,9 +232,9 @@ export function AskView(props: Props) {
             disabled={busy}
             placeholder={busy ? "Looking it up…" : "Ask about this repository"}
             aria-label="Question about this repository"
-            className="h-7 min-w-0 flex-1 rounded-sm border border-border-strong bg-surface-sunken px-2 text-xs placeholder:text-text-faint focus:border-accent focus:outline-none"
+            className="h-8 min-w-0 flex-1 rounded-md border border-border-strong bg-surface-sunken px-2.5 text-xs placeholder:text-text-faint focus:border-accent focus:outline-none"
           />
-          <button type="submit" disabled={busy || !draft.trim()} className="h-7 rounded-sm bg-accent px-3 text-xs font-medium text-accent-contrast disabled:opacity-50">
+          <button type="submit" disabled={busy || !draft.trim()} className="h-8 rounded-md bg-accent px-3.5 text-xs font-medium text-accent-contrast hover:brightness-110 disabled:opacity-50">
             Ask
           </button>
         </div>
